@@ -51,7 +51,7 @@ from database import (
     submit_seller_verification, get_seller_verification_by_farmer_id,
     get_all_seller_verifications, admin_review_seller_verification,
     get_verification_stats,
-    submit_buyer_review, update_buyer_review, get_farmer_reviews, get_farmer_rating_summary,
+    submit_buyer_review, update_buyer_review, respond_seller_review, get_farmer_reviews, get_farmer_rating_summary,
     get_completed_transactions_for_review, get_buyer_reviews_submitted,
     get_all_buyer_reviews, delete_buyer_review,
     get_product_reviews, get_product_rating_summary, is_buyer_eligible_for_product_review,
@@ -3776,7 +3776,28 @@ def buyer_dashboard():
         WHERE e.buyer_id = ? OR e.buyer_email = ?
         ORDER BY e.created_at DESC
     """, (g.user['id'], g.user['email']))
-    my_orders = cursor.fetchall()
+    raw_orders = cursor.fetchall()
+    my_orders = []
+    for ro in raw_orders:
+        o_dict = dict(ro)
+        # Check if buyer already reviewed this specific delivered order
+        cursor.execute("""
+            SELECT id, rating, review_title, comment, quality_rating, delivery_rating, communication_rating, created_at
+            FROM buyer_reviews
+            WHERE buyer_id = ? AND order_id = ?
+        """, (g.user['id'], o_dict['id']))
+        rev_row = cursor.fetchone()
+        if rev_row:
+            o_dict['has_review'] = True
+            o_dict['review'] = dict(rev_row)
+            o_dict['review_rating'] = rev_row['rating']
+            o_dict['is_review_eligible'] = False
+        else:
+            o_dict['has_review'] = False
+            o_dict['review'] = None
+            o_dict['review_rating'] = None
+            o_dict['is_review_eligible'] = (o_dict['status'] in ('Delivered', 'Completed'))
+        my_orders.append(o_dict)
 
     # Buyer's posted procurement requirements
     cursor.execute("""
@@ -5888,7 +5909,7 @@ def admin_review_verification_route(verification_id):
 @login_required
 @buyer_required
 def submit_review_route():
-    """Buyer submits rating and review for a completed direct meeting or sale, or updates an existing review."""
+    """Buyer submits rating and review for a delivered order, completed direct meeting, or sale, or updates an existing review."""
     data = request.get_json(silent=True) or request.form
     review_id = data.get('review_id')
     if review_id:
@@ -5897,14 +5918,17 @@ def submit_review_route():
         except (ValueError, TypeError):
             review_id = None
 
+    order_id = data.get('order_id', type=int)
     farmer_id = data.get('farmer_id', type=int)
     meeting_id = data.get('meeting_id', type=int)
     transaction_id = data.get('transaction_id', type=int)
     product_id = data.get('product_id', type=int)
+    review_title = (data.get('review_title') or '').strip()
     rating = data.get('rating', type=float) or 5.0
     comment = (data.get('comment') or '').strip()
     quality_rating = data.get('quality_rating', type=float) or rating
     freshness_rating = data.get('freshness_rating', type=float) or rating
+    delivery_rating = data.get('delivery_rating', type=float) or freshness_rating or rating
     communication_rating = data.get('communication_rating', type=float) or rating
     price_rating = data.get('price_rating', type=float) or rating
     overall_rating = data.get('overall_rating', type=float) or rating
@@ -5930,7 +5954,9 @@ def submit_review_route():
             communication_rating=communication_rating,
             price_rating=price_rating,
             overall_rating=overall_rating,
-            review_photo=review_photo
+            review_photo=review_photo,
+            review_title=review_title,
+            delivery_rating=delivery_rating
         )
         if request.is_json:
             return jsonify({'success': ok, 'message': msg, 'review_id': r_id}), (200 if ok else 400)
@@ -5940,7 +5966,7 @@ def submit_review_route():
             flash(f"⚠️ {msg}", "danger")
         return redirect(next_url)
 
-    if not farmer_id:
+    if not farmer_id and not order_id:
         if meeting_id:
             m = get_meeting_by_id(meeting_id)
             if m:
@@ -5950,8 +5976,8 @@ def submit_review_route():
             if s:
                 farmer_id = s['farmer_id']
 
-    if not farmer_id:
-        msg = "Farmer ID or valid meeting/transaction reference is required."
+    if not farmer_id and not order_id:
+        msg = "Farmer ID or valid order/meeting/transaction reference is required."
         if request.is_json:
             return jsonify({'success': False, 'message': msg}), 400
         flash(msg, "warning")
@@ -5970,7 +5996,10 @@ def submit_review_route():
         meeting_id=meeting_id,
         transaction_id=transaction_id,
         product_id=product_id,
-        review_photo=review_photo
+        review_photo=review_photo,
+        order_id=order_id,
+        review_title=review_title,
+        delivery_rating=delivery_rating
     )
 
     if request.is_json:
@@ -5990,9 +6019,11 @@ def edit_review_route(review_id):
     """Buyer updates/edits an existing submitted review."""
     data = request.get_json(silent=True) or request.form
     rating = data.get('rating', type=float) or 5.0
+    review_title = (data.get('review_title') or '').strip()
     comment = (data.get('comment') or '').strip()
     quality_rating = data.get('quality_rating', type=float) or rating
     freshness_rating = data.get('freshness_rating', type=float) or rating
+    delivery_rating = data.get('delivery_rating', type=float) or freshness_rating or rating
     communication_rating = data.get('communication_rating', type=float) or rating
     price_rating = data.get('price_rating', type=float) or rating
     overall_rating = data.get('overall_rating', type=float) or rating
@@ -6015,8 +6046,93 @@ def edit_review_route(review_id):
         communication_rating=communication_rating,
         price_rating=price_rating,
         overall_rating=overall_rating,
-        review_photo=review_photo
+        review_photo=review_photo,
+        review_title=review_title,
+        delivery_rating=delivery_rating
     )
+
+    if request.is_json:
+        return jsonify({'success': ok, 'message': msg, 'review_id': r_id}), (200 if ok else 400)
+
+    if ok:
+        flash(f"⭐ {msg}", "success")
+    else:
+        flash(f"⚠️ {msg}", "danger")
+    return redirect(next_url)
+
+@app.route('/seller/reviews/<int:review_id>/respond', methods=['POST'])
+@app.route('/api/seller/reviews/<int:review_id>/respond', methods=['POST'])
+@login_required
+@farmer_required
+def route_respond_seller_review(review_id):
+    """Seller posts an official response to a buyer's review."""
+    data = request.get_json(silent=True) or request.form
+    response_text = (data.get('response_text') or data.get('seller_response') or data.get('reply') or '').strip()
+
+    if not response_text:
+        msg = "Response text cannot be empty."
+        if request.is_json:
+            return jsonify({'success': False, 'message': msg}), 400
+        flash(msg, "warning")
+        return redirect(url_for('farmer_dashboard') + '#reviews')
+
+    ok, msg = respond_seller_review(review_id, g.user['id'], response_text)
+    if request.is_json:
+        return jsonify({'success': ok, 'message': msg}), (200 if ok else 400)
+
+    if ok:
+        flash(f"✓ {msg}", "success")
+    else:
+        flash(f"⚠️ {msg}", "danger")
+
+    redirect_to = request.form.get('redirect_to') or (url_for('farmer_dashboard') + '#reviews')
+    return redirect(redirect_to)
+
+@app.route('/meetings/<int:meeting_id>/confirm', methods=['POST'])
+@app.route('/api/meetings/<int:meeting_id>/confirm', methods=['POST'])
+@login_required
+def route_confirm_meeting(meeting_id):
+    """Buyer or Farmer confirms an appointment."""
+    notes = request.form.get('notes') or 'Confirmed by participant'
+    ok, msg = respond_direct_meeting(
+        meeting_id=meeting_id,
+        user_id=g.user['id'],
+        action='accept',
+        notes=notes
+    )
+    if request.is_json:
+        return jsonify({'success': ok, 'message': msg}), (200 if ok else 400)
+
+    if ok:
+        flash(f"✅ {msg}", "success")
+    else:
+        flash(f"⚠️ {msg}", "danger")
+
+    redirect_to = request.form.get('redirect_to') or request.referrer or url_for('view_direct_meeting', meeting_id=meeting_id)
+    return redirect(redirect_to)
+
+@app.route('/meetings/<int:meeting_id>/cancel', methods=['POST'])
+@app.route('/api/meetings/<int:meeting_id>/cancel', methods=['POST'])
+@login_required
+def route_cancel_meeting(meeting_id):
+    """Buyer or Farmer cancels an appointment with an optional reason."""
+    reason = (request.form.get('cancellation_reason') or request.form.get('reason') or 'Cancelled by user').strip()
+    ok, msg = respond_direct_meeting(
+        meeting_id=meeting_id,
+        user_id=g.user['id'],
+        action='cancel',
+        notes=reason
+    )
+    if request.is_json:
+        return jsonify({'success': ok, 'message': msg}), (200 if ok else 400)
+
+    if ok:
+        flash(f"ℹ️ {msg}", "info")
+    else:
+        flash(f"⚠️ {msg}", "danger")
+
+    redirect_to = request.form.get('redirect_to') or request.referrer or url_for('view_direct_meeting', meeting_id=meeting_id)
+    return redirect(redirect_to)
 
     if request.is_json:
         return jsonify({'success': ok, 'message': msg, 'review_id': r_id}), (200 if ok else 400)

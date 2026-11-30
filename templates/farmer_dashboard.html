@@ -1,132 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}{{ _t('my_dashboard') }} - {{ _t('brand_name') }}
-<script>
-document.addEventListener('DOMContentLoaded', function() {
-  const farmerTabBtns = document.querySelectorAll('.farmer-tab-btn');
-  const farmerPanes = document.querySelectorAll('.farmer-feature-pane');
-
-  function switchFarmerTab(targetTab, updateHash = true) {
-    if (!targetTab) targetTab = 'overview';
-
-    // 1. Update active tab button
-    farmerTabBtns.forEach(btn => {
-      const isActive = btn.getAttribute('data-farmer-tab') === targetTab;
-      btn.classList.toggle('active', isActive);
-      if (isActive && window.innerWidth <= 768) {
-        btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-      }
-    });
-
-    // 2. Show/hide feature panes cleanly in-place
-    if (targetTab === 'all') {
-      farmerPanes.forEach(pane => { pane.style.display = 'block'; });
-    } else {
-      farmerPanes.forEach(pane => {
-        const pTab = pane.getAttribute('data-farmer-pane');
-        pane.style.display = (pTab === targetTab) ? 'block' : 'none';
-      });
-    }
-
-    // 3. Keep scroll aligned at the feature tabs container without moving down
-    const tabsWrap = document.getElementById('farmerFeatureTabsWrap');
-    if (tabsWrap) {
-      const rect = tabsWrap.getBoundingClientRect();
-      if (rect.top < 0) {
-        tabsWrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    }
-
-    // 4. Update URL without causing anchor scroll
-    if (updateHash) {
-      const hashMap = {
-        'overview': 'overview',
-        'orders': 'ordersSection',
-        'listings': 'listingsSection',
-        'rescue': 'rescueProductsSection',
-        'meetings': 'meetingsSection',
-        'direct-sales': 'directSalesSection',
-        'verification': 'verificationSection',
-        'reviews': 'reviewsSection',
-        'offers': 'offersSection',
-        'escrow': 'escrowSection',
-        'all': 'all'
-      };
-      if (hashMap[targetTab]) {
-        history.replaceState(null, '', '#' + hashMap[targetTab]);
-      }
-    }
-  }
-
-  // Handle Tab Button Clicks
-  farmerTabBtns.forEach(btn => {
-    btn.addEventListener('click', function(e) {
-      e.preventDefault();
-      const target = this.getAttribute('data-farmer-tab');
-      switchFarmerTab(target, true);
-    });
-  });
-
-  // Intercept any internal anchor links pointing to sections
-  document.querySelectorAll('a[href*="#"]').forEach(link => {
-    link.addEventListener('click', function(e) {
-      const rawHref = this.getAttribute('href') || ''; const hash = rawHref.includes('#') ? ('#' + rawHref.split('#')[1]) : '';
-      const hashToTab = {
-        '#ordersSection': 'orders',
-        '#rescueProductsSection': 'rescue',
-        '#meetingsSection': 'meetings',
-        '#directSalesSection': 'direct-sales',
-        '#verificationSection': 'verification',
-        '#reviewsSection': 'reviews',
-        '#product-reviews': 'reviews',
-        '#reviews': 'reviews',
-        '#listingsSection': 'listings',
-        '#offersSection': 'offers',
-        '#escrowSection': 'escrow'
-      };
-      if (hashToTab[hash]) {
-        e.preventDefault();
-        switchFarmerTab(hashToTab[hash], true);
-      }
-    });
-  });
-
-  // Check URL hash on page load
-  const initialHash = window.location.hash;
-  const hashToTab = {
-    '#ordersSection': 'orders',
-    '#rescueProductsSection': 'rescue',
-    '#meetingsSection': 'meetings',
-    '#directSalesSection': 'direct-sales',
-    '#verificationSection': 'verification',
-    '#reviewsSection': 'reviews',
-    '#product-reviews': 'reviews',
-    '#reviews': 'reviews',
-    '#listingsSection': 'listings',
-    '#offersSection': 'offers',
-    '#escrowSection': 'escrow',
-    '#overview': 'overview',
-    '#all': 'all'
-  };
-  if (initialHash && hashToTab[initialHash]) {
-    switchFarmerTab(hashToTab[initialHash], false);
-  } else {
-    switchFarmerTab('overview', false);
-  }
-
-  // Smooth mouse wheel horizontal scroll support if overflowing on compact views
-  const tabsContainer = document.querySelector('.farmer-feature-tabs');
-  if (tabsContainer) {
-    tabsContainer.addEventListener('wheel', (e) => {
-      if (tabsContainer.scrollWidth > tabsContainer.clientWidth && Math.abs(e.deltaX) < Math.abs(e.deltaY)) {
-        tabsContainer.scrollLeft += e.deltaY;
-      }
-    }, { passive: true });
-  }
-});
-</script>
-
-{% endblock %}
+{% block title %}{{ _t('my_dashboard') }} - {{ _t('brand_name') }}{% endblock %}
 
 {% block content %}
 <div class="container" style="padding-top: 2rem; padding-bottom: 4rem;">
@@ -202,8 +76,8 @@ document.addEventListener('DOMContentLoaded', function() {
   {% endif %}
 
   <!-- Farmer Interactive In-Place Feature Tab Control Bar (Zero Downward Jumping) -->
-  <div class="farmer-feature-tabs-wrap" id="farmerFeatureTabsWrap">
-    <div class="farmer-feature-tabs" role="tablist">
+  <div class="farmer-feature-tabs-wrap" id="farmerFeatureTabsWrap" style="overflow: hidden; padding: 0.65rem 0.85rem; border-radius: 16px; background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 4px 16px rgba(0,0,0,0.04); margin-bottom: 2rem;">
+    <div class="farmer-feature-tabs" role="tablist" style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; scrollbar-width: none; -ms-overflow-style: none;">
       <button type="button" class="farmer-tab-btn active" data-farmer-tab="overview">
         <span class="tab-icon">📊</span>
         <span>{{ 'Overview' if lang == 'en' else 'கண்ணோட்டம்' }}</span>
@@ -1188,13 +1062,6 @@ document.addEventListener('DOMContentLoaded', function() {
         </div>
       </div>
     {% endif %}
-          In-person product inspection & price negotiation meetings requested by buyers.
-        </span>
-      </div>
-      <a href="{{ url_for('list_direct_meetings') }}" class="btn btn-secondary btn-sm">
-        All Meetings ({{ farmer_meetings|length }}) &rarr;
-      </a>
-    </div>
 
     {% if farmer_meetings %}
       <div class="table-responsive">
@@ -1229,17 +1096,47 @@ document.addEventListener('DOMContentLoaded', function() {
                 <td><span style="font-size: 0.82rem; color: #475569;">📍 {{ m.meeting_location }}</span></td>
                 <td>
                   {% if m.status == 'Confirmed' %}
-                    <span style="background: #dcfce7; color: #15803d; font-size: 0.75rem; font-weight: 800; padding: 0.2rem 0.6rem; border-radius: 12px;">● Confirmed</span>
+                    <span style="background: #dcfce7; color: #15803d; font-size: 0.75rem; font-weight: 800; padding: 0.25rem 0.65rem; border-radius: 12px; border: 1px solid #bbf7d0; display: inline-flex; align-items: center; gap: 0.25rem;">● Confirmed</span>
                   {% elif m.status == 'Pending' %}
-                    <span style="background: #fef3c7; color: #b45309; font-size: 0.75rem; font-weight: 800; padding: 0.2rem 0.6rem; border-radius: 12px;">⏳ Pending</span>
+                    <span style="background: #fef3c7; color: #b45309; font-size: 0.75rem; font-weight: 800; padding: 0.25rem 0.65rem; border-radius: 12px; border: 1px solid #fde68a; display: inline-flex; align-items: center; gap: 0.25rem;">⏳ Pending</span>
+                  {% elif m.status == 'Reschedule Requested' %}
+                    <span style="background: #ffedd5; color: #c2410c; font-size: 0.75rem; font-weight: 800; padding: 0.25rem 0.65rem; border-radius: 12px; border: 1px solid #fed7aa; display: inline-flex; align-items: center; gap: 0.25rem;">🕒 Reschedule Requested</span>
+                  {% elif m.status == 'Rescheduled' %}
+                    <span style="background: #dbeafe; color: #1d4ed8; font-size: 0.75rem; font-weight: 800; padding: 0.25rem 0.65rem; border-radius: 12px; border: 1px solid #bfdbfe; display: inline-flex; align-items: center; gap: 0.25rem;">🔄 Rescheduled</span>
                   {% elif m.status == 'Completed' %}
-                    <span style="background: #e0f2fe; color: #0369a1; font-size: 0.75rem; font-weight: 800; padding: 0.2rem 0.6rem; border-radius: 12px;">🎉 Completed</span>
+                    <span style="background: #dcfce7; color: #15803d; font-size: 0.75rem; font-weight: 800; padding: 0.25rem 0.65rem; border-radius: 12px; border: 1px solid #bbf7d0; display: inline-flex; align-items: center; gap: 0.25rem;">🎉 Completed</span>
+                  {% elif m.status == 'Cancelled' %}
+                    <span style="background: #f1f5f9; color: #475569; font-size: 0.75rem; font-weight: 800; padding: 0.25rem 0.65rem; border-radius: 12px; border: 1px solid #e2e8f0; display: inline-flex; align-items: center; gap: 0.25rem;">✕ Cancelled</span>
+                  {% elif m.status == 'Rejected' %}
+                    <span style="background: #fee2e2; color: #b91c1c; font-size: 0.75rem; font-weight: 800; padding: 0.25rem 0.65rem; border-radius: 12px; border: 1px solid #fecaca; display: inline-flex; align-items: center; gap: 0.25rem;">✕ Rejected</span>
                   {% else %}
                     <span style="background: #f1f5f9; color: #475569; font-size: 0.75rem; font-weight: 700; padding: 0.2rem 0.5rem; border-radius: 12px;">{{ m.status }}</span>
                   {% endif %}
                 </td>
                 <td style="text-align: right;">
-                  <div style="display: flex; gap: 0.35rem; justify-content: flex-end;">
+                  <div style="display: flex; gap: 0.35rem; justify-content: flex-end; align-items: center; flex-wrap: wrap;">
+                    {% if m.status == 'Pending' %}
+                      <form action="{{ url_for('route_confirm_meeting', meeting_id=m.id) }}" method="POST" style="margin: 0;">
+                        <input type="hidden" name="redirect_to" value="{{ url_for('farmer_dashboard') }}#meetings">
+                        <button type="submit" class="btn btn-sm" style="background: #16a34a; color: white; font-weight: 700; font-size: 0.75rem; padding: 0.25rem 0.55rem; border-radius: 6px;" title="Accept Meeting Request">
+                          ✓ Accept
+                        </button>
+                      </form>
+                      <form action="{{ url_for('route_cancel_meeting', meeting_id=m.id) }}" method="POST" style="margin: 0;" onsubmit="return confirm('Decline this meeting request?');">
+                        <input type="hidden" name="redirect_to" value="{{ url_for('farmer_dashboard') }}#meetings">
+                        <button type="submit" class="btn btn-outline-danger btn-sm" style="font-size: 0.75rem; padding: 0.25rem 0.5rem; border-radius: 6px;" title="Decline Request">
+                          ✕ Decline
+                        </button>
+                      </form>
+                    {% elif m.status in ['Rescheduled', 'Reschedule Requested'] %}
+                      <form action="{{ url_for('route_confirm_meeting', meeting_id=m.id) }}" method="POST" style="margin: 0;">
+                        <input type="hidden" name="redirect_to" value="{{ url_for('farmer_dashboard') }}#meetings">
+                        <button type="submit" class="btn btn-sm" style="background: #16a34a; color: white; font-weight: 700; font-size: 0.75rem; padding: 0.25rem 0.55rem; border-radius: 6px;" title="Confirm New Slot">
+                          ✓ Confirm
+                        </button>
+                      </form>
+                    {% endif %}
+
                     <a href="{{ url_for('view_direct_meeting', meeting_id=m.id) }}" class="btn btn-primary btn-sm" style="font-size: 0.75rem; padding: 0.25rem 0.6rem;">
                       Manage &rarr;
                     </a>
@@ -1886,10 +1783,15 @@ document.addEventListener('DOMContentLoaded', function() {
                     </div>
                   </div>
 
-                  <!-- Written Buyer Feedback (Requirement 1) -->
+                  <!-- Review Title & Written Buyer Feedback -->
                   <div style="margin-bottom: 0.85rem;">
+                    {% if r.review_title %}
+                      <div style="font-weight: 800; font-size: 0.95rem; color: #0f172a; margin-bottom: 0.35rem;">
+                        "{{ r.review_title }}"
+                      </div>
+                    {% endif %}
                     <p style="color: #334155; font-size: 0.88rem; line-height: 1.55; margin: 0; white-space: pre-line;">
-                      "{{ r.comment }}"
+                      {{ r.comment }}
                     </p>
                   </div>
 
@@ -1906,12 +1808,38 @@ document.addEventListener('DOMContentLoaded', function() {
                            title="Click to view full photo">
                     </div>
                   {% endif %}
+
+                  <!-- Seller Response Section -->
+                  {% if r.seller_response %}
+                    <div style="margin-top: 0.85rem; padding: 0.65rem 0.85rem; background: #f0fdf4; border-left: 3px solid #16a34a; border-radius: 6px;">
+                      <div style="font-size: 0.72rem; font-weight: 800; color: #15803d; display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.2rem;">
+                        <span>👨‍🌾 Your Seller Response:</span>
+                        {% if r.seller_responded_at %}<span style="color: #64748b; font-weight: 400; font-size: 0.7rem;">{{ r.seller_responded_at[:10] }}</span>{% endif %}
+                      </div>
+                      <p style="margin: 0; font-size: 0.84rem; color: #166534; line-height: 1.45;">{{ r.seller_response }}</p>
+                    </div>
+                  {% else %}
+                    <div style="margin-top: 0.75rem;">
+                      <button type="button" class="btn btn-outline-primary btn-sm" style="font-size: 0.72rem; padding: 0.25rem 0.6rem; border-radius: 6px; font-weight: 700;" onclick="toggleSellerResponseForm({{ r.id }})">
+                        💬 Reply to Buyer
+                      </button>
+                      <form id="sellerRespForm_{{ r.id }}" action="{{ url_for('route_respond_seller_review', review_id=r.id) }}" method="POST" style="display: none; margin-top: 0.5rem; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.75rem;">
+                        <input type="hidden" name="redirect_to" value="{{ url_for('farmer_dashboard') }}#reviews">
+                        <textarea name="response_text" rows="2" required placeholder="Write a thank-you or response to this buyer..." class="filter-input" style="width: 100%; font-size: 0.82rem; margin-bottom: 0.4rem; border-radius: 6px;"></textarea>
+                        <div style="display: flex; gap: 0.35rem; justify-content: flex-end;">
+                          <button type="button" class="btn btn-secondary btn-sm" style="font-size: 0.72rem; padding: 0.2rem 0.5rem;" onclick="toggleSellerResponseForm({{ r.id }})">Cancel</button>
+                          <button type="submit" class="btn btn-primary btn-sm" style="font-size: 0.72rem; padding: 0.2rem 0.6rem; background: #16a34a; border-color: #15803d; font-weight: 700;">Post Response</button>
+                        </div>
+                      </form>
+                    </div>
+                  {% endif %}
                 </div>
 
                 <!-- Category Breakdown Tags -->
                 <div style="display: flex; gap: 0.35rem; flex-wrap: wrap; font-size: 0.72rem; color: #64748b; padding-top: 0.65rem; border-top: 1px dashed #e2e8f0;">
                   <span style="background: #f1f5f9; padding: 0.15rem 0.45rem; border-radius: 4px;">Quality: {{ r.quality_rating }}★</span>
                   <span style="background: #f1f5f9; padding: 0.15rem 0.45rem; border-radius: 4px;">Freshness: {{ r.freshness_rating }}★</span>
+                  <span style="background: #f1f5f9; padding: 0.15rem 0.45rem; border-radius: 4px;">Delivery: {{ r.delivery_rating or r.freshness_rating }}★</span>
                   <span style="background: #f1f5f9; padding: 0.15rem 0.45rem; border-radius: 4px;">Comms: {{ r.communication_rating }}★</span>
                   <span style="background: #f1f5f9; padding: 0.15rem 0.45rem; border-radius: 4px;">Price: {{ r.price_rating }}★</span>
                 </div>
@@ -2309,6 +2237,131 @@ document.addEventListener('DOMContentLoaded', function() {
 {% block extra_scripts %}
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+  const farmerTabBtns = document.querySelectorAll('.farmer-tab-btn');
+  const farmerPanes = document.querySelectorAll('.farmer-feature-pane');
+
+  function switchFarmerTab(targetTab, updateHash = true) {
+    if (!targetTab) targetTab = 'overview';
+
+    // 1. Update active tab button
+    farmerTabBtns.forEach(btn => {
+      const isActive = btn.getAttribute('data-farmer-tab') === targetTab;
+      btn.classList.toggle('active', isActive);
+      if (isActive && window.innerWidth <= 768) {
+        btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      }
+    });
+
+    // 2. Show/hide feature panes cleanly in-place
+    if (targetTab === 'all') {
+      farmerPanes.forEach(pane => { pane.style.display = 'block'; });
+    } else {
+      farmerPanes.forEach(pane => {
+        const pTab = pane.getAttribute('data-farmer-pane');
+        pane.style.display = (pTab === targetTab) ? 'block' : 'none';
+      });
+    }
+
+    // 3. Keep scroll aligned at the feature tabs container without moving down
+    const tabsWrap = document.getElementById('farmerFeatureTabsWrap');
+    if (tabsWrap) {
+      const rect = tabsWrap.getBoundingClientRect();
+      if (rect.top < 0) {
+        tabsWrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+
+    // 4. Update URL without causing anchor scroll
+    if (updateHash) {
+      const hashMap = {
+        'overview': 'overview',
+        'orders': 'ordersSection',
+        'listings': 'listingsSection',
+        'rescue': 'rescueProductsSection',
+        'meetings': 'meetingsSection',
+        'direct-sales': 'directSalesSection',
+        'verification': 'verificationSection',
+        'reviews': 'reviewsSection',
+        'offers': 'offersSection',
+        'escrow': 'escrowSection',
+        'all': 'all'
+      };
+      if (hashMap[targetTab]) {
+        history.replaceState(null, '', '#' + hashMap[targetTab]);
+      }
+    }
+  }
+
+  // Handle Tab Button Clicks
+  farmerTabBtns.forEach(btn => {
+    btn.addEventListener('click', function(e) {
+      e.preventDefault();
+      const target = this.getAttribute('data-farmer-tab');
+      switchFarmerTab(target, true);
+    });
+  });
+
+  // Intercept any internal anchor links pointing to sections
+  document.querySelectorAll('a[href*="#"]').forEach(link => {
+    link.addEventListener('click', function(e) {
+      const rawHref = this.getAttribute('href') || ''; const hash = rawHref.includes('#') ? ('#' + rawHref.split('#')[1]) : '';
+      const hashToTab = {
+        '#ordersSection': 'orders',
+        '#rescueProductsSection': 'rescue',
+        '#meetingsSection': 'meetings',
+        '#directSalesSection': 'direct-sales',
+        '#verificationSection': 'verification',
+        '#reviewsSection': 'reviews',
+        '#product-reviews': 'reviews',
+        '#reviews': 'reviews',
+        '#listingsSection': 'listings',
+        '#offersSection': 'offers',
+        '#escrowSection': 'escrow'
+      };
+      if (hashToTab[hash]) {
+        e.preventDefault();
+        switchFarmerTab(hashToTab[hash], true);
+      }
+    });
+  });
+
+  // Check URL hash on page load
+  const initialHash = window.location.hash;
+  const hashToTab = {
+    '#ordersSection': 'orders',
+    '#rescueProductsSection': 'rescue',
+    '#meetingsSection': 'meetings',
+    '#directSalesSection': 'direct-sales',
+    '#verificationSection': 'verification',
+    '#reviewsSection': 'reviews',
+    '#product-reviews': 'reviews',
+    '#reviews': 'reviews',
+    '#listingsSection': 'listings',
+    '#offersSection': 'offers',
+    '#escrowSection': 'escrow',
+    '#overview': 'overview',
+    '#all': 'all'
+  };
+  if (initialHash && hashToTab[initialHash]) {
+    switchFarmerTab(hashToTab[initialHash], false);
+  } else {
+    switchFarmerTab('overview', false);
+  }
+
+  // Smooth mouse wheel horizontal scroll support if overflowing on compact views
+  const tabsContainer = document.querySelector('.farmer-feature-tabs');
+  if (tabsContainer) {
+    tabsContainer.addEventListener('wheel', (e) => {
+      if (tabsContainer.scrollWidth > tabsContainer.clientWidth && Math.abs(e.deltaX) < Math.abs(e.deltaY)) {
+        tabsContainer.scrollLeft += e.deltaY;
+      }
+    }, { passive: true });
+  }
+});
+</script>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
   document.querySelectorAll('.btn-notify-buyer').forEach(btn => {
     btn.addEventListener('click', function() {
       const listingId = this.getAttribute('data-listing-id');
@@ -2527,6 +2580,11 @@ document.addEventListener('DOMContentLoaded', function() {
   window.closeSellerPhotoLightbox = function() {
     const modal = document.getElementById('sellerPhotoLightboxModal');
     if (modal) modal.style.display = 'none';
+  };
+
+  window.toggleSellerResponseForm = function(id) {
+    const f = document.getElementById('sellerRespForm_' + id);
+    if (f) f.style.display = (f.style.display === 'none' || f.style.display === '') ? 'block' : 'none';
   };
 </script>
 

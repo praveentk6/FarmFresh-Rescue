@@ -1,128 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}{{ _t('buyer_portal_title') }} - {{ _t('brand_name') }}
-<script>
-document.addEventListener('DOMContentLoaded', function() {
-  const buyerTabBtns = document.querySelectorAll('.buyer-tab-btn');
-  const buyerPanes = document.querySelectorAll('.buyer-feature-pane');
-
-  function switchBuyerTab(targetTab, updateHash = true) {
-    if (!targetTab) targetTab = 'overview';
-
-    // 1. Update button active states
-    buyerTabBtns.forEach(btn => {
-      const isActive = btn.getAttribute('data-buyer-tab') === targetTab;
-      btn.classList.toggle('active', isActive);
-      if (isActive && window.innerWidth <= 768) {
-        btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-      }
-    });
-
-    // 2. Show/hide feature panes cleanly in-place
-    if (targetTab === 'all') {
-      buyerPanes.forEach(pane => { pane.style.display = 'block'; });
-    } else {
-      buyerPanes.forEach(pane => {
-        const pTab = pane.getAttribute('data-buyer-pane');
-        pane.style.display = (pTab === targetTab) ? 'block' : 'none';
-      });
-    }
-
-    // 3. Keep scroll aligned at the feature tabs container without moving down
-    const tabsWrap = document.getElementById('buyerFeatureTabsWrap');
-    if (tabsWrap) {
-      const rect = tabsWrap.getBoundingClientRect();
-      if (rect.top < 0) {
-        tabsWrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    }
-
-    // 4. Update URL without causing anchor scroll
-    if (updateHash) {
-      const hashMap = {
-        'overview': 'overview',
-        'orders': 'buyerOrdersSection',
-        'meetings': 'meetingsSection',
-        'reschedules': 'reschedulesSection',
-        'direct-purchases': 'directPurchasesSection',
-        'reviews': 'reviewsSection',
-        'offers': 'offersSection',
-        'post-requirement': 'postRequirementSection',
-        'payments': 'buyerPaymentsSection',
-        'rescue': 'sharedRescueSection',
-        'all': 'all'
-      };
-      if (hashMap[targetTab]) {
-        history.replaceState(null, '', '#' + hashMap[targetTab]);
-      }
-    }
-  }
-
-  // Handle Tab Button Clicks
-  buyerTabBtns.forEach(btn => {
-    btn.addEventListener('click', function(e) {
-      e.preventDefault();
-      const target = this.getAttribute('data-buyer-tab');
-      switchBuyerTab(target, true);
-    });
-  });
-
-  // Intercept any internal anchor links pointing to sections
-  document.querySelectorAll('a[href*="#"]').forEach(link => {
-    link.addEventListener('click', function(e) {
-      const rawHref = this.getAttribute('href') || ''; const hash = rawHref.includes('#') ? ('#' + rawHref.split('#')[1]) : '';
-      const hashToTab = {
-        '#postRequirementSection': 'post-requirement',
-        '#buyerOrdersSection': 'orders',
-        '#meetingsSection': 'meetings',
-        '#reschedulesSection': 'reschedules',
-        '#directPurchasesSection': 'direct-purchases',
-        '#reviewsSection': 'reviews',
-        '#offersSection': 'offers',
-        '#sharedRescueSection': 'rescue',
-        '#buyerPaymentsSection': 'payments'
-      };
-      if (hashToTab[hash]) {
-        e.preventDefault();
-        switchBuyerTab(hashToTab[hash], true);
-      }
-    });
-  });
-
-  // Check URL hash on page load
-  const initialHash = window.location.hash;
-  const hashToTab = {
-    '#postRequirementSection': 'post-requirement',
-    '#buyerOrdersSection': 'orders',
-    '#meetingsSection': 'meetings',
-    '#reschedulesSection': 'reschedules',
-    '#directPurchasesSection': 'direct-purchases',
-    '#reviewsSection': 'reviews',
-    '#offersSection': 'offers',
-    '#sharedRescueSection': 'rescue',
-    '#buyerPaymentsSection': 'payments',
-    '#overview': 'overview',
-    '#all': 'all'
-  };
-  if (initialHash && hashToTab[initialHash]) {
-    switchBuyerTab(hashToTab[initialHash], false);
-  } else {
-    switchBuyerTab('overview', false);
-  }
-
-  // Smooth mouse wheel horizontal scroll support if overflowing on compact views
-  const tabsContainer = document.querySelector('.buyer-feature-tabs');
-  if (tabsContainer) {
-    tabsContainer.addEventListener('wheel', (e) => {
-      if (tabsContainer.scrollWidth > tabsContainer.clientWidth && Math.abs(e.deltaX) < Math.abs(e.deltaY)) {
-        tabsContainer.scrollLeft += e.deltaY;
-      }
-    }, { passive: true });
-  }
-});
-</script>
-
-{% endblock %}
+{% block title %}{{ _t('buyer_portal_title') }} - {{ _t('brand_name') }}{% endblock %}
 
 {% block content %}
 <div class="container" style="padding-top: 2rem; padding-bottom: 4rem;">
@@ -195,8 +73,8 @@ document.addEventListener('DOMContentLoaded', function() {
   {% endif %}
 
   <!-- Buyer Interactive In-Place Feature Tab Control Bar (Zero Downward Jumping) -->
-  <div class="buyer-feature-tabs-wrap" id="buyerFeatureTabsWrap">
-    <div class="buyer-feature-tabs" role="tablist">
+  <div class="buyer-feature-tabs-wrap" id="buyerFeatureTabsWrap" style="overflow: hidden; padding: 0.65rem 0.85rem; border-radius: 16px; background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 4px 16px rgba(0,0,0,0.04); margin-bottom: 2rem;">
+    <div class="buyer-feature-tabs" role="tablist" style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; scrollbar-width: none; -ms-overflow-style: none;">
       <button type="button" class="buyer-tab-btn active" data-buyer-tab="overview">
         <span class="tab-icon">📊</span>
         <span>{{ 'Overview' if lang == 'en' else 'கண்ணோட்டம்' }}</span>
@@ -759,34 +637,64 @@ document.addEventListener('DOMContentLoaded', function() {
                 <td><span style="font-size: 0.82rem; color: #475569;">📍 {{ m.meeting_location }}</span></td>
                 <td>
                   {% if m.status == 'Confirmed' %}
-                    <span style="background: #dcfce7; color: #15803d; font-size: 0.75rem; font-weight: 800; padding: 0.2rem 0.6rem; border-radius: 12px;">● Confirmed</span>
+                    <span style="background: #dcfce7; color: #15803d; font-size: 0.75rem; font-weight: 800; padding: 0.25rem 0.65rem; border-radius: 12px; border: 1px solid #bbf7d0; display: inline-flex; align-items: center; gap: 0.25rem;">● Confirmed</span>
                   {% elif m.status == 'Pending' %}
-                    <span style="background: #fef3c7; color: #b45309; font-size: 0.75rem; font-weight: 800; padding: 0.2rem 0.6rem; border-radius: 12px;">⏳ Pending</span>
-                  {% elif m.status == 'Completed' %}
-                    <span style="background: #e0f2fe; color: #0369a1; font-size: 0.75rem; font-weight: 800; padding: 0.2rem 0.6rem; border-radius: 12px;">🎉 Completed</span>
+                    <span style="background: #fef3c7; color: #b45309; font-size: 0.75rem; font-weight: 800; padding: 0.25rem 0.65rem; border-radius: 12px; border: 1px solid #fde68a; display: inline-flex; align-items: center; gap: 0.25rem;">⏳ Pending</span>
+                  {% elif m.status == 'Reschedule Requested' %}
+                    <span style="background: #ffedd5; color: #c2410c; font-size: 0.75rem; font-weight: 800; padding: 0.25rem 0.65rem; border-radius: 12px; border: 1px solid #fed7aa; display: inline-flex; align-items: center; gap: 0.25rem;">🕒 Reschedule Requested</span>
                   {% elif m.status == 'Rescheduled' %}
-                    <span style="background: #ede9fe; color: #6d28d9; font-size: 0.75rem; font-weight: 800; padding: 0.2rem 0.6rem; border-radius: 12px;">🔄 Rescheduled</span>
+                    <span style="background: #dbeafe; color: #1d4ed8; font-size: 0.75rem; font-weight: 800; padding: 0.25rem 0.65rem; border-radius: 12px; border: 1px solid #bfdbfe; display: inline-flex; align-items: center; gap: 0.25rem;">🔄 Rescheduled</span>
+                  {% elif m.status == 'Completed' %}
+                    <span style="background: #dcfce7; color: #15803d; font-size: 0.75rem; font-weight: 800; padding: 0.25rem 0.65rem; border-radius: 12px; border: 1px solid #bbf7d0; display: inline-flex; align-items: center; gap: 0.25rem;">🎉 Completed</span>
+                  {% elif m.status == 'Cancelled' %}
+                    <span style="background: #f1f5f9; color: #475569; font-size: 0.75rem; font-weight: 800; padding: 0.25rem 0.65rem; border-radius: 12px; border: 1px solid #e2e8f0; display: inline-flex; align-items: center; gap: 0.25rem;">✕ Cancelled</span>
+                  {% elif m.status == 'Rejected' %}
+                    <span style="background: #fee2e2; color: #b91c1c; font-size: 0.75rem; font-weight: 800; padding: 0.25rem 0.65rem; border-radius: 12px; border: 1px solid #fecaca; display: inline-flex; align-items: center; gap: 0.25rem;">✕ Rejected</span>
                   {% else %}
-                    <span style="background: #fee2e2; color: #b91c1c; font-size: 0.75rem; font-weight: 700; padding: 0.2rem 0.5rem; border-radius: 12px;">{{ m.status }}</span>
+                    <span style="background: #f1f5f9; color: #475569; font-size: 0.75rem; font-weight: 700; padding: 0.2rem 0.5rem; border-radius: 12px;">{{ m.status }}</span>
                   {% endif %}
                 </td>
                 <td style="text-align: right;">
-                  <div style="display: flex; gap: 0.35rem; justify-content: flex-end; flex-wrap: wrap;">
-                    <a href="{{ url_for('view_direct_meeting', meeting_id=m.id) }}" class="btn btn-primary btn-sm" style="font-size: 0.75rem; padding: 0.25rem 0.6rem;">
-                      Manage &rarr;
-                    </a>
+                  <div style="display: flex; gap: 0.35rem; justify-content: flex-end; align-items: center; flex-wrap: wrap;">
+                    <!-- 1. Confirm Meeting Button -->
+                    {% if m.status in ['Pending', 'Rescheduled'] %}
+                      <form action="{{ url_for('route_confirm_meeting', meeting_id=m.id) }}" method="POST" style="margin: 0;" onsubmit="return confirm('Confirm and finalize this meeting appointment?');">
+                        <input type="hidden" name="redirect_to" value="{{ url_for('buyer_dashboard') }}#meetings">
+                        <button type="submit" class="btn btn-sm" style="background: #16a34a; color: white; font-weight: 700; font-size: 0.75rem; padding: 0.3rem 0.6rem; border-radius: 6px; border: none; display: inline-flex; align-items: center; gap: 0.25rem;" title="Confirm Meeting">
+                          ✓ Confirm
+                        </button>
+                      </form>
+                    {% elif m.status == 'Confirmed' %}
+                      <span style="background: #f0fdf4; color: #16a34a; border: 1px solid #bbf7d0; font-size: 0.72rem; font-weight: 800; padding: 0.25rem 0.5rem; border-radius: 6px;" title="Meeting is confirmed">
+                        ✓ Confirmed
+                      </span>
+                    {% endif %}
+
+                    <!-- 2. Reschedule Meeting Button -->
                     {% if m.status in ['Confirmed', 'Pending', 'Rescheduled'] %}
-                      <button type="button" class="btn btn-outline-secondary btn-sm" style="font-size: 0.75rem; padding: 0.25rem 0.5rem;" onclick="openBuyerRescheduleModal({{ m.id }}, '{{ m.meeting_code }}', '{{ m.product_name }}', '{{ m.proposed_date }}', '{{ m.proposed_time }}', '{{ m.meeting_location }}');">
+                      <button type="button" class="btn btn-outline-primary btn-sm" style="font-size: 0.75rem; padding: 0.3rem 0.6rem; font-weight: 700; border-radius: 6px; display: inline-flex; align-items: center; gap: 0.25rem;" data-id="{{ m.id }}" data-code="{{ m.meeting_code }}" data-product="{{ m.product_name|e }}" data-date="{{ m.proposed_date }}" data-time="{{ m.proposed_time }}" data-location="{{ m.meeting_location|e }}" onclick="openBuyerRescheduleModalFromBtn(this);" title="Propose new date & time">
                         🔄 Reschedule
                       </button>
                     {% endif %}
+
+                    <!-- 3. Cancel Meeting Button -->
+                    {% if m.status in ['Pending', 'Confirmed', 'Rescheduled', 'Reschedule Requested'] %}
+                      <form action="{{ url_for('route_cancel_meeting', meeting_id=m.id) }}" method="POST" style="margin: 0;" onsubmit="return confirm('Are you sure you want to cancel this meeting?');">
+                        <input type="hidden" name="redirect_to" value="{{ url_for('buyer_dashboard') }}#meetings">
+                        <button type="submit" class="btn btn-outline-danger btn-sm" style="font-size: 0.75rem; padding: 0.3rem 0.6rem; font-weight: 700; border-radius: 6px; display: inline-flex; align-items: center; gap: 0.25rem;" title="Cancel Meeting">
+                          ✕ Cancel
+                        </button>
+                      </form>
+                    {% endif %}
+
                     {% if m.status == 'Completed' %}
-                      <button type="button" class="btn btn-sm" style="background: #fef3c7; color: #b45309; border: 1px solid #fde68a; font-weight: 700; font-size: 0.75rem; padding: 0.25rem 0.5rem;" onclick="openBuyerReviewModal({{ m.farmer_id }}, '{{ m.farmer_name }}', '{{ m.product_name }}', {{ m.id }}, null);">
+                      <button type="button" class="btn btn-sm" style="background: #fef3c7; color: #b45309; border: 1px solid #fde68a; font-weight: 700; font-size: 0.75rem; padding: 0.25rem 0.5rem;" data-farmer-id="{{ m.farmer_id }}" data-farmer-name="{{ m.farmer_name|e }}" data-product-name="{{ m.product_name|e }}" data-meeting-id="{{ m.id }}" onclick="openBuyerMeetingReviewFromBtn(this);">
                         ⭐ Review
                       </button>
                     {% endif %}
-                    <a href="{{ url_for('direct_messages_view', other_user_id=m.farmer_id, meeting_id=m.id) }}" class="btn btn-secondary btn-sm" style="font-size: 0.75rem; padding: 0.25rem 0.5rem;" title="Chat">
-                      💬
+
+                    <a href="{{ url_for('view_direct_meeting', meeting_id=m.id) }}" class="btn btn-secondary btn-sm" style="font-size: 0.75rem; padding: 0.3rem 0.55rem;" title="Details">
+                      Details &rarr;
                     </a>
                   </div>
                 </td>
@@ -1045,7 +953,7 @@ document.addEventListener('DOMContentLoaded', function() {
                       <strong style="font-size: 1.05rem; color: #1e293b;">{{ br.rating }}</strong>
                       <span style="color: #94a3b8; font-size: 0.8rem;">/ 5.0</span>
                     </div>
-                    <button type="button" class="btn btn-sm" style="background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; font-weight: 700; font-size: 0.75rem; padding: 0.25rem 0.6rem; border-radius: 6px;" onclick="openBuyerEditReviewModal({{ br.id }}, {{ br.farmer_id }}, '{{ br.farmer_name|replace('\'', '\\\'') }}', '{{ br.product_name|replace('\'', '\\\'') if br.product_name else 'Agricultural Produce' }}', {{ br.rating }}, '{{ br.comment|replace('\'', '\\\'')|replace('\n', ' ') if br.comment else '' }}', {{ br.quality_rating or br.rating }}, {{ br.freshness_rating or br.rating }}, {{ br.communication_rating or br.rating }}, {{ br.price_rating or br.rating }}, {{ br.overall_rating or br.rating }});">
+                    <button type="button" class="btn btn-sm" style="background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; font-weight: 700; font-size: 0.75rem; padding: 0.25rem 0.6rem; border-radius: 6px;" data-id="{{ br.id }}" data-farmer-id="{{ br.farmer_id }}" data-farmer-name="{{ br.farmer_name|e }}" data-product-name="{{ (br.product_name or 'Agricultural Produce')|e }}" data-rating="{{ br.rating }}" data-comment="{{ (br.comment or '')|e }}" data-quality="{{ br.quality_rating or br.rating }}" data-delivery="{{ br.delivery_rating or 5 }}" data-communication="{{ br.communication_rating or br.rating }}" data-price="{{ br.price_rating or br.rating }}" data-overall="{{ br.overall_rating or br.rating }}" data-title="{{ (br.review_title or '')|e }}" onclick="openBuyerEditReviewFromBtn(this);">
                       ✏️ Edit Review
                     </button>
                   </div>
@@ -1257,6 +1165,22 @@ document.addEventListener('DOMContentLoaded', function() {
                     <a href="{{ url_for('track_order', order_id=o['id']) }}" class="btn btn-action-route">
                       🗺️ {{ 'Track Route' if lang == 'en' else 'வழியை காண்க' }}
                     </a>
+                  {% endif %}
+
+                  <!-- Review Button strictly for Delivered/Completed Orders -->
+                  {% if o['status'] in ['Delivered', 'Completed'] %}
+                    {% if o.get('has_review') %}
+                      <div style="background: #fef9c3; border: 1px solid #fde047; color: #854d0e; padding: 0.45rem 0.65rem; border-radius: 8px; font-size: 0.8rem; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; width: 100%;">
+                        <span>✓ Reviewed (★ {{ o.get('review_rating') or o['review']['rating'] }})</span>
+                        <button type="button" class="btn btn-link btn-sm" style="color: #b45309; text-decoration: underline; padding: 0; font-size: 0.75rem; font-weight: 700;" data-id="{{ o['review']['id'] }}" data-farmer-id="{{ o['farmer_id'] }}" data-farmer-name="{{ o['farmer_name']|e }}" data-product-name="{{ o['crop_name']|e }}" data-rating="{{ o['review']['rating'] }}" data-comment="{{ (o['review']['comment'] or '')|e }}" data-quality="{{ o['review']['quality_rating'] or 5 }}" data-delivery="{{ o['review']['delivery_rating'] or 5 }}" data-communication="{{ o['review']['communication_rating'] or 5 }}" data-price="5" data-overall="{{ o['review']['rating'] }}" data-title="{{ (o['review']['review_title'] or '')|e }}" onclick="openBuyerEditReviewFromBtn(this);">
+                          Edit
+                        </button>
+                      </div>
+                    {% else %}
+                      <button type="button" class="btn btn-primary" style="background: linear-gradient(135deg, #f59e0b, #d97706); color: white; border: none; font-weight: 700; width: 100%; padding: 0.55rem 0.85rem; border-radius: 8px; display: flex; align-items: center; justify-content: center; gap: 0.35rem; box-shadow: 0 2px 6px rgba(217,119,6,0.25);" data-order-id="{{ o['id'] }}" data-farmer-id="{{ o['farmer_id'] }}" data-farmer-name="{{ o['farmer_name']|e }}" data-crop-name="{{ o['crop_name']|e }}" data-photo="{{ o['photo'] or '' }}" data-fresh-photo="{{ o['fresh_product_image'] or '' }}" onclick="openOrderReviewFromBtn(this);">
+                        ⭐ Write a Review
+                      </button>
+                    {% endif %}
                   {% endif %}
 
                   <!-- Cancel button for Pending orders -->
@@ -1648,9 +1572,371 @@ document.addEventListener('DOMContentLoaded', function() {
   </div>
 
 </div>
+
+  <!-- Modals -->
+<!-- MODAL: RESCHEDULE MEETING -->
+<div id="buyerRescheduleModal" class="modal-backdrop" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65); z-index: 9999; align-items: center; justify-content: center; padding: 1rem; backdrop-filter: blur(4px);">
+  <div style="background: white; border-radius: 16px; max-width: 540px; width: 100%; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.2); overflow: hidden;">
+    <div style="background: #0284c7; color: white; padding: 1.25rem 1.5rem; display: flex; justify-content: space-between; align-items: center;">
+      <div>
+        <h3 style="margin: 0; font-size: 1.2rem; font-weight: 800; color: white;">Reschedule Meeting</h3>
+        <div style="font-size: 0.8rem; opacity: 0.9; margin-top: 0.15rem;">Meeting #<span id="rescheduleMeetingCode"></span> &bull; <span id="rescheduleProductName"></span></div>
+      </div>
+      <button type="button" onclick="closeBuyerRescheduleModal()" style="background: transparent; border: none; color: white; font-size: 1.5rem; cursor: pointer;">&times;</button>
+    </div>
+
+    <form id="rescheduleModalForm" method="POST" style="padding: 1.5rem;">
+      <input type="hidden" name="redirect_to" value="{{ url_for('buyer_dashboard') }}#meetings">
+
+      <!-- Current Scheduled Slot Banner -->
+      <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 0.85rem 1rem; margin-bottom: 1.25rem; display: flex; align-items: center; justify-content: space-between;">
+        <div>
+          <div style="font-size: 0.72rem; font-weight: 800; color: #166534; text-transform: uppercase; letter-spacing: 0.5px;">Current Meeting Schedule</div>
+          <div style="font-size: 0.92rem; font-weight: 800; color: #14532d; margin-top: 0.2rem;">
+            📅 <span id="currentMeetingDateDisplay"></span> &bull; ⏰ <span id="currentMeetingTimeDisplay"></span>
+          </div>
+          <div style="font-size: 0.78rem; color: #166534; margin-top: 0.15rem;">
+            📍 <span id="currentMeetingLocDisplay"></span>
+          </div>
+        </div>
+        <div style="font-size: 1.75rem;">🗓️</div>
+      </div>
+
+      <div style="margin-bottom: 1rem;">
+        <label style="display: block; font-size: 0.825rem; font-weight: 700; color: #334155; margin-bottom: 0.35rem;">New Meeting Date *</label>
+        <input type="date" name="proposed_date" id="rescheduleDateInput" required class="filter-input" style="width: 100%; height: 42px; border-radius: 8px;">
+      </div>
+
+      <div style="margin-bottom: 1rem;">
+        <label style="display: block; font-size: 0.825rem; font-weight: 700; color: #334155; margin-bottom: 0.35rem;">New Meeting Time Selector *</label>
+        <input type="text" name="proposed_time" id="rescheduleTimeInput" placeholder="e.g. 10:30 AM" required class="filter-input" style="width: 100%; height: 42px; border-radius: 8px; margin-bottom: 0.5rem;">
+        <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+          <button type="button" class="btn btn-outline-secondary btn-sm" style="font-size: 0.72rem; padding: 0.2rem 0.5rem; border-radius: 6px;" onclick="setRescheduleTimeSlot('09:30 AM')">09:30 AM</button>
+          <button type="button" class="btn btn-outline-secondary btn-sm" style="font-size: 0.72rem; padding: 0.2rem 0.5rem; border-radius: 6px;" onclick="setRescheduleTimeSlot('11:00 AM')">11:00 AM</button>
+          <button type="button" class="btn btn-outline-secondary btn-sm" style="font-size: 0.72rem; padding: 0.2rem 0.5rem; border-radius: 6px;" onclick="setRescheduleTimeSlot('02:30 PM')">02:30 PM</button>
+          <button type="button" class="btn btn-outline-secondary btn-sm" style="font-size: 0.72rem; padding: 0.2rem 0.5rem; border-radius: 6px;" onclick="setRescheduleTimeSlot('04:30 PM')">04:30 PM</button>
+          <button type="button" class="btn btn-outline-secondary btn-sm" style="font-size: 0.72rem; padding: 0.2rem 0.5rem; border-radius: 6px;" onclick="setRescheduleTimeSlot('06:00 PM')">06:00 PM</button>
+        </div>
+      </div>
+
+      <div style="margin-bottom: 1rem;">
+        <label style="display: block; font-size: 0.825rem; font-weight: 700; color: #334155; margin-bottom: 0.35rem;">Proposed Meeting Location (Optional)</label>
+        <input type="text" name="proposed_location" id="rescheduleLocInput" class="filter-input" placeholder="e.g. Farm Gate / Local Mandi" style="width: 100%; height: 42px; border-radius: 8px;">
+      </div>
+
+      <div style="margin-bottom: 1.25rem;">
+        <label style="display: block; font-size: 0.825rem; font-weight: 700; color: #334155; margin-bottom: 0.35rem;">Reason for Rescheduling *</label>
+        <textarea name="reason" id="rescheduleReasonInput" rows="3" required class="filter-input" placeholder="e.g. Adjusting inspection visit due to vehicle transport schedule..." style="width: 100%; font-family: inherit; font-size: 0.85rem; border-radius: 8px;"></textarea>
+      </div>
+
+      <div style="display: flex; gap: 0.5rem; justify-content: flex-end;">
+        <button type="button" onclick="closeBuyerRescheduleModal()" class="btn btn-secondary">Cancel</button>
+        <button type="submit" class="btn btn-primary" style="background: #0284c7; font-weight: 700;">
+          Submit Reschedule Request &rarr;
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- MODAL: WRITE BUYER REVIEW -->
+<div id="buyerReviewModal" class="modal-backdrop" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65); z-index: 9999; align-items: center; justify-content: center; padding: 1rem; backdrop-filter: blur(4px);">
+  <div style="background: white; border-radius: 16px; max-width: 580px; width: 100%; max-height: 90vh; overflow-y: auto; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.2);">
+    <div style="background: #f59e0b; color: white; padding: 1.25rem 1.5rem; display: flex; justify-content: space-between; align-items: center; border-top-left-radius: 16px; border-top-right-radius: 16px;">
+      <div>
+        <h3 id="reviewModalTitle" style="margin: 0; font-size: 1.2rem; font-weight: 800; color: white;">Rate Seller & Write Review</h3>
+        <div style="font-size: 0.8rem; opacity: 0.95; margin-top: 0.15rem;">Verified Buyer Feedback &bull; Help local farmers build trust</div>
+      </div>
+      <button type="button" onclick="closeBuyerReviewModal()" style="background: transparent; border: none; color: white; font-size: 1.5rem; cursor: pointer;">&times;</button>
+    </div>
+
+    <form action="{{ url_for('submit_review_route') }}" method="POST" enctype="multipart/form-data" style="padding: 1.5rem;">
+      <input type="hidden" name="review_id" id="reviewEditId">
+      <input type="hidden" name="order_id" id="reviewOrderId">
+      <input type="hidden" name="farmer_id" id="reviewFarmerId">
+      <input type="hidden" name="meeting_id" id="reviewMeetingId">
+      <input type="hidden" name="transaction_id" id="reviewTransactionId">
+
+      <!-- Seller & Product Identity Header -->
+      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1rem; margin-bottom: 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;">
+        <div style="display: flex; align-items: center; gap: 0.75rem;">
+          <div style="width: 44px; height: 44px; border-radius: 50%; background: #dcfce7; color: #16a34a; font-size: 1.6rem; display: flex; align-items: center; justify-content: center; border: 2px solid white; box-shadow: 0 2px 6px rgba(0,0,0,0.08);">
+            👨‍🌾
+          </div>
+          <div>
+            <div style="font-size: 0.72rem; color: #64748b; font-weight: 700; text-transform: uppercase;">Seller</div>
+            <strong id="reviewFarmerName" style="color: #0f172a; font-size: 0.95rem;"></strong>
+          </div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 0.75rem;">
+          <img id="reviewProductImg" src="/static/uploads/tomatoes.jpg" alt="Produce" style="width: 44px; height: 44px; border-radius: 8px; object-fit: cover; border: 1px solid #e2e8f0;">
+          <div>
+            <div style="font-size: 0.72rem; color: #64748b; font-weight: 700; text-transform: uppercase;">Product</div>
+            <strong id="reviewProductName" style="color: #0f172a; font-size: 0.95rem;"></strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Star Rating (1-5 stars) -->
+      <div style="margin-bottom: 1.25rem; text-align: center; background: #fffdf5; border: 1px solid #fde68a; border-radius: 12px; padding: 1rem;">
+        <label style="display: block; font-size: 0.85rem; font-weight: 800; color: #92400e; margin-bottom: 0.5rem;">Overall Star Rating *</label>
+        <select name="rating" required style="font-size: 1.15rem; font-weight: 800; color: #b45309; padding: 0.45rem 1rem; border-radius: 8px; border: 2px solid #fde68a; background: #ffffff; cursor: pointer;">
+          <option value="5">★★★★★ 5 Stars - Outstanding</option>
+          <option value="4">★★★★☆ 4 Stars - Very Good</option>
+          <option value="3">★★★☆☆ 3 Stars - Average</option>
+          <option value="2">★★☆☆☆ 2 Stars - Below Average</option>
+          <option value="1">★☆☆☆☆ 1 Star - Poor Experience</option>
+        </select>
+      </div>
+
+      <!-- Review Title -->
+      <div style="margin-bottom: 1.25rem;">
+        <label style="display: block; font-size: 0.825rem; font-weight: 700; color: #334155; margin-bottom: 0.35rem;">Review Title *</label>
+        <input type="text" name="review_title" id="reviewTitle" required class="filter-input" placeholder="e.g. Crisp, high-grade farm produce delivered on time" style="width: 100%; height: 42px; border-radius: 8px; font-size: 0.9rem;">
+      </div>
+
+      <!-- Category Ratings -->
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; margin-bottom: 1.25rem; background: #f8fafc; padding: 1rem; border-radius: 10px; border: 1px solid #e2e8f0;">
+        <div>
+          <label style="font-size: 0.75rem; font-weight: 700; color: #475569; display: block; margin-bottom: 0.25rem;">Product Quality</label>
+          <select name="quality_rating" class="filter-select" style="width: 100%; height: 36px; font-size: 0.8rem; border-radius: 6px;">
+            <option value="5">5★ (Excellent)</option>
+            <option value="4">4★ (Good)</option>
+            <option value="3">3★ (Acceptable)</option>
+            <option value="2">2★ (Poor)</option>
+            <option value="1">1★ (Defective)</option>
+          </select>
+        </div>
+
+        <div>
+          <label style="font-size: 0.75rem; font-weight: 700; color: #475569; display: block; margin-bottom: 0.25rem;">Seller Communication</label>
+          <select name="communication_rating" class="filter-select" style="width: 100%; height: 36px; font-size: 0.8rem; border-radius: 6px;">
+            <option value="5">5★ (Prompt & Helpful)</option>
+            <option value="4">4★ (Good)</option>
+            <option value="3">3★ (Slow Response)</option>
+            <option value="2">2★ (Unresponsive)</option>
+            <option value="1">1★ (Unprofessional)</option>
+          </select>
+        </div>
+
+        <div>
+          <label style="font-size: 0.75rem; font-weight: 700; color: #475569; display: block; margin-bottom: 0.25rem;">Delivery Experience</label>
+          <select name="delivery_rating" class="filter-select" style="width: 100%; height: 36px; font-size: 0.8rem; border-radius: 6px;">
+            <option value="5">5★ (Smooth & Prompt)</option>
+            <option value="4">4★ (On-Time)</option>
+            <option value="3">3★ (Minor Delay)</option>
+            <option value="2">2★ (Substantial Delay)</option>
+            <option value="1">1★ (Problematic)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Written Review Description / Feedback -->
+      <div style="margin-bottom: 1.25rem;">
+        <label style="display: block; font-size: 0.825rem; font-weight: 700; color: #334155; margin-bottom: 0.35rem;">Review Description / Feedback *</label>
+        <textarea name="comment" id="reviewComment" rows="3" required class="filter-input" placeholder="Share your experience inspecting crops, seller responsiveness, produce freshness, and overall satisfaction..." style="width: 100%; font-family: inherit; font-size: 0.85rem; border-radius: 8px;"></textarea>
+      </div>
+
+      <!-- Optional Produce Photo Upload -->
+      <div style="margin-bottom: 1.25rem;">
+        <label style="display: block; font-size: 0.825rem; font-weight: 700; color: #334155; margin-bottom: 0.35rem;">Upload Photo of Delivered Produce (Optional)</label>
+        <input type="file" name="review_photo" accept="image/*" class="filter-input" style="width: 100%; font-size: 0.82rem; padding: 0.4rem; background: #ffffff; border-radius: 8px;">
+        <div style="font-size: 0.75rem; color: #64748b; margin-top: 0.25rem;">Upload a real photo of the received produce to verify quality for other buyers.</div>
+      </div>
+
+      <div style="display: flex; gap: 0.5rem; justify-content: flex-end;">
+        <button type="button" onclick="closeBuyerReviewModal()" class="btn btn-secondary">Cancel</button>
+        <button type="submit" class="btn btn-primary" style="background: #f59e0b; border-color: #d97706; font-weight: 700;">
+          <span id="reviewSubmitBtnText">Submit Review ⭐</span>
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+
 {% endblock %}
 
 {% block extra_scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  const buyerTabBtns = document.querySelectorAll('.buyer-tab-btn');
+  const buyerPanes = document.querySelectorAll('.buyer-feature-pane');
+
+  function switchBuyerTab(targetTab, updateHash = true) {
+    if (!targetTab) targetTab = 'overview';
+
+    // 1. Update button active states
+    buyerTabBtns.forEach(btn => {
+      const isActive = btn.getAttribute('data-buyer-tab') === targetTab;
+      btn.classList.toggle('active', isActive);
+      if (isActive && window.innerWidth <= 768) {
+        btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      }
+    });
+
+    // 2. Show/hide feature panes cleanly in-place
+    if (targetTab === 'all') {
+      buyerPanes.forEach(pane => { pane.style.display = 'block'; });
+    } else {
+      buyerPanes.forEach(pane => {
+        const pTab = pane.getAttribute('data-buyer-pane');
+        pane.style.display = (pTab === targetTab) ? 'block' : 'none';
+      });
+    }
+
+    // 3. Keep scroll aligned at the feature tabs container without moving down
+    const tabsWrap = document.getElementById('buyerFeatureTabsWrap');
+    if (tabsWrap) {
+      const rect = tabsWrap.getBoundingClientRect();
+      if (rect.top < 0) {
+        tabsWrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+
+    // 4. Update URL without causing anchor scroll
+    if (updateHash) {
+      const hashMap = {
+        'overview': 'overview',
+        'orders': 'buyerOrdersSection',
+        'meetings': 'meetingsSection',
+        'reschedules': 'reschedulesSection',
+        'direct-purchases': 'directPurchasesSection',
+        'reviews': 'reviewsSection',
+        'offers': 'offersSection',
+        'post-requirement': 'postRequirementSection',
+        'payments': 'buyerPaymentsSection',
+        'rescue': 'sharedRescueSection',
+        'all': 'all'
+      };
+      if (hashMap[targetTab]) {
+        history.replaceState(null, '', '#' + hashMap[targetTab]);
+      }
+    }
+  }
+
+  // Handle Tab Button Clicks
+  buyerTabBtns.forEach(btn => {
+    btn.addEventListener('click', function(e) {
+      e.preventDefault();
+      const target = this.getAttribute('data-buyer-tab');
+      switchBuyerTab(target, true);
+    });
+  });
+
+  // Intercept any internal anchor links pointing to sections
+  document.querySelectorAll('a[href*="#"]').forEach(link => {
+    link.addEventListener('click', function(e) {
+      const rawHref = this.getAttribute('href') || ''; const hash = rawHref.includes('#') ? ('#' + rawHref.split('#')[1]) : '';
+      const hashToTab = {
+        '#postRequirementSection': 'post-requirement',
+        '#buyerOrdersSection': 'orders',
+        '#meetingsSection': 'meetings',
+        '#reschedulesSection': 'reschedules',
+        '#directPurchasesSection': 'direct-purchases',
+        '#reviewsSection': 'reviews',
+        '#offersSection': 'offers',
+        '#sharedRescueSection': 'rescue',
+        '#buyerPaymentsSection': 'payments'
+      };
+      if (hashToTab[hash]) {
+        e.preventDefault();
+        switchBuyerTab(hashToTab[hash], true);
+      }
+    });
+  });
+
+  // Check URL hash on page load
+  const initialHash = window.location.hash;
+  const hashToTab = {
+    '#postRequirementSection': 'post-requirement',
+    '#buyerOrdersSection': 'orders',
+    '#meetingsSection': 'meetings',
+    '#reschedulesSection': 'reschedules',
+    '#directPurchasesSection': 'direct-purchases',
+    '#reviewsSection': 'reviews',
+    '#offersSection': 'offers',
+    '#sharedRescueSection': 'rescue',
+    '#buyerPaymentsSection': 'payments',
+    '#overview': 'overview',
+    '#all': 'all'
+  };
+  if (initialHash && hashToTab[initialHash]) {
+    switchBuyerTab(hashToTab[initialHash], false);
+  } else {
+    switchBuyerTab('overview', false);
+  }
+
+  // Smooth mouse wheel horizontal scroll support if overflowing on compact views
+  const tabsContainer = document.querySelector('.buyer-feature-tabs');
+  if (tabsContainer) {
+    tabsContainer.addEventListener('wheel', (e) => {
+      if (tabsContainer.scrollWidth > tabsContainer.clientWidth && Math.abs(e.deltaX) < Math.abs(e.deltaY)) {
+        tabsContainer.scrollLeft += e.deltaY;
+      }
+    }, { passive: true });
+  }
+});
+
+</script>
+
+<script>
+// Helper functions for event triggers using data-* attributes
+window.openBuyerRescheduleModalFromBtn = function(btn) {
+  if (!btn) return;
+  openBuyerRescheduleModal(
+    btn.getAttribute('data-id'),
+    btn.getAttribute('data-code'),
+    btn.getAttribute('data-product'),
+    btn.getAttribute('data-date'),
+    btn.getAttribute('data-time'),
+    btn.getAttribute('data-location')
+  );
+};
+
+window.openBuyerMeetingReviewFromBtn = function(btn) {
+  if (!btn) return;
+  openBuyerReviewModal(
+    btn.getAttribute('data-farmer-id'),
+    btn.getAttribute('data-farmer-name'),
+    btn.getAttribute('data-product-name'),
+    btn.getAttribute('data-meeting-id'),
+    null
+  );
+};
+
+window.openBuyerEditReviewFromBtn = function(btn) {
+  if (!btn) return;
+  openBuyerEditReviewModal(
+    btn.getAttribute('data-id'),
+    btn.getAttribute('data-farmer-id'),
+    btn.getAttribute('data-farmer-name'),
+    btn.getAttribute('data-product-name'),
+    parseFloat(btn.getAttribute('data-rating') || 5),
+    btn.getAttribute('data-comment') || '',
+    parseFloat(btn.getAttribute('data-quality') || 5),
+    parseFloat(btn.getAttribute('data-delivery') || 5),
+    parseFloat(btn.getAttribute('data-communication') || 5),
+    parseFloat(btn.getAttribute('data-price') || 5),
+    parseFloat(btn.getAttribute('data-overall') || 5),
+    btn.getAttribute('data-title') || ''
+  );
+};
+
+window.openOrderReviewFromBtn = function(btn) {
+  if (!btn) return;
+  openOrderReviewModal(
+    btn.getAttribute('data-order-id'),
+    btn.getAttribute('data-farmer-id'),
+    btn.getAttribute('data-farmer-name'),
+    btn.getAttribute('data-crop-name'),
+    btn.getAttribute('data-photo'),
+    btn.getAttribute('data-fresh-photo')
+  );
+};
+</script>
+
+
 <script>
 document.addEventListener('DOMContentLoaded', function() {
   document.querySelectorAll('.btn-fav-farmer').forEach(btn => {
@@ -1823,6 +2109,9 @@ window.openBuyerRescheduleModal = function(meetingId, meetingCode, productName, 
   document.getElementById('rescheduleModalForm').action = `/meetings/${meetingId}/reschedule`;
   document.getElementById('rescheduleMeetingCode').textContent = meetingCode;
   document.getElementById('rescheduleProductName').textContent = productName;
+  document.getElementById('currentMeetingDateDisplay').textContent = currentDate || 'TBD';
+  document.getElementById('currentMeetingTimeDisplay').textContent = currentTime || 'TBD';
+  document.getElementById('currentMeetingLocDisplay').textContent = currentLocation || 'Farm Gate';
   document.getElementById('rescheduleDateInput').value = currentDate || '';
   document.getElementById('rescheduleTimeInput').value = currentTime || '';
   document.getElementById('rescheduleLocInput').value = currentLocation || '';
@@ -1834,38 +2123,72 @@ window.closeBuyerRescheduleModal = function() {
   document.getElementById('buyerRescheduleModal').style.display = 'none';
 };
 
-// Review Modal Handlers
+window.setRescheduleTimeSlot = function(timeStr) {
+  document.getElementById('rescheduleTimeInput').value = timeStr;
+};
+
+// Order Review Modal Handler
+window.openOrderReviewModal = function(orderId, farmerId, farmerName, productName, photo, freshPhoto) {
+  document.getElementById('reviewEditId').value = '';
+  document.getElementById('reviewOrderId').value = orderId || '';
+  document.getElementById('reviewFarmerId').value = farmerId || '';
+  document.getElementById('reviewMeetingId').value = '';
+  document.getElementById('reviewTransactionId').value = '';
+  document.getElementById('reviewFarmerName').textContent = farmerName;
+  document.getElementById('reviewProductName').textContent = productName;
+  document.getElementById('reviewTitle').value = '';
+  document.getElementById('reviewComment').value = '';
+
+  const imgFile = freshPhoto || photo;
+  const prodImgEl = document.getElementById('reviewProductImg');
+  if (prodImgEl) {
+    if (imgFile) {
+      prodImgEl.src = imgFile.startsWith('/') || imgFile.startsWith('http') ? imgFile : ('/static/uploads/' + imgFile);
+    } else {
+      prodImgEl.src = '/static/uploads/tomatoes.jpg';
+    }
+    prodImgEl.style.display = 'block';
+  }
+
+  document.getElementById('reviewModalTitle').textContent = 'Write Review for Delivered Order';
+  document.getElementById('reviewSubmitBtnText').textContent = 'Submit Review ⭐';
+  document.getElementById('buyerReviewModal').style.display = 'flex';
+};
+
+// Review Modal Handlers for Meeting / Direct Sale
 window.openBuyerReviewModal = function(farmerId, farmerName, productName, meetingId, transactionId) {
   document.getElementById('reviewEditId').value = '';
+  document.getElementById('reviewOrderId').value = '';
   document.getElementById('reviewFarmerId').value = farmerId;
   document.getElementById('reviewMeetingId').value = meetingId || '';
   document.getElementById('reviewTransactionId').value = transactionId || '';
   document.getElementById('reviewFarmerName').textContent = farmerName;
   document.getElementById('reviewProductName').textContent = productName;
+  document.getElementById('reviewTitle').value = '';
   document.getElementById('reviewComment').value = '';
   document.getElementById('reviewModalTitle').textContent = 'Rate Seller & Write Review';
   document.getElementById('reviewSubmitBtnText').textContent = 'Submit Review ⭐';
   document.getElementById('buyerReviewModal').style.display = 'flex';
 };
 
-window.openBuyerEditReviewModal = function(reviewId, farmerId, farmerName, productName, rating, comment, qRating, fRating, cRating, pRating, oRating) {
+window.openBuyerEditReviewModal = function(reviewId, farmerId, farmerName, productName, rating, comment, qRating, dRating, cRating, pRating, oRating, revTitle) {
   document.getElementById('reviewEditId').value = reviewId;
+  document.getElementById('reviewOrderId').value = '';
   document.getElementById('reviewFarmerId').value = farmerId;
   document.getElementById('reviewMeetingId').value = '';
   document.getElementById('reviewTransactionId').value = '';
   document.getElementById('reviewFarmerName').textContent = farmerName;
   document.getElementById('reviewProductName').textContent = productName;
+  document.getElementById('reviewTitle').value = revTitle || '';
   document.getElementById('reviewComment').value = comment || '';
   var ratingSelect = document.querySelector('#buyerReviewModal select[name="rating"]');
   if (ratingSelect) ratingSelect.value = Math.round(rating).toString();
   var qSelect = document.querySelector('#buyerReviewModal select[name="quality_rating"]');
   if (qSelect) qSelect.value = Math.round(qRating || rating).toString();
-  var fSelect = document.querySelector('#buyerReviewModal select[name="freshness_rating"]');
-  if (fSelect) fSelect.value = Math.round(fRating || rating).toString();
+  var dSelect = document.querySelector('#buyerReviewModal select[name="delivery_rating"]');
+  if (dSelect) dSelect.value = Math.round(dRating || rating).toString();
   var cSelect = document.querySelector('#buyerReviewModal select[name="communication_rating"]');
   if (cSelect) cSelect.value = Math.round(cRating || rating).toString();
-  var pSelect = document.querySelector('#buyerReviewModal select[name="price_rating"]');
-  if (pSelect) pSelect.value = Math.round(pRating || rating).toString();
   document.getElementById('reviewModalTitle').textContent = 'Edit Your Review';
   document.getElementById('reviewSubmitBtnText').textContent = 'Update Review ⭐';
   document.getElementById('buyerReviewModal').style.display = 'flex';
@@ -1875,142 +2198,5 @@ window.closeBuyerReviewModal = function() {
   document.getElementById('buyerReviewModal').style.display = 'none';
 };
 </script>
-
-<!-- MODAL: RESCHEDULE MEETING -->
-<div id="buyerRescheduleModal" class="modal-backdrop" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65); z-index: 9999; align-items: center; justify-content: center; padding: 1rem; backdrop-filter: blur(4px);">
-  <div style="background: white; border-radius: 16px; max-width: 520px; width: 100%; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.2); overflow: hidden;">
-    <div style="background: #0284c7; color: white; padding: 1.25rem 1.5rem; display: flex; justify-content: space-between; align-items: center;">
-      <div>
-        <h3 style="margin: 0; font-size: 1.2rem; font-weight: 800; color: white;">Reschedule Meeting</h3>
-        <div style="font-size: 0.8rem; opacity: 0.9; margin-top: 0.15rem;">Meeting #<span id="rescheduleMeetingCode"></span> &bull; <span id="rescheduleProductName"></span></div>
-      </div>
-      <button type="button" onclick="closeBuyerRescheduleModal()" style="background: transparent; border: none; color: white; font-size: 1.5rem; cursor: pointer;">&times;</button>
-    </div>
-
-    <form id="rescheduleModalForm" method="POST" style="padding: 1.5rem;">
-      <div style="margin-bottom: 1rem;">
-        <label style="display: block; font-size: 0.825rem; font-weight: 700; color: #334155; margin-bottom: 0.35rem;">Proposed New Date *</label>
-        <input type="date" name="proposed_date" id="rescheduleDateInput" required class="filter-input" style="width: 100%; height: 42px;">
-      </div>
-
-      <div style="margin-bottom: 1rem;">
-        <label style="display: block; font-size: 0.825rem; font-weight: 700; color: #334155; margin-bottom: 0.35rem;">Proposed New Time *</label>
-        <input type="text" name="proposed_time" id="rescheduleTimeInput" placeholder="e.g. 10:30 AM" required class="filter-input" style="width: 100%; height: 42px;">
-      </div>
-
-      <div style="margin-bottom: 1rem;">
-        <label style="display: block; font-size: 0.825rem; font-weight: 700; color: #334155; margin-bottom: 0.35rem;">Proposed Location (Optional)</label>
-        <input type="text" name="proposed_location" id="rescheduleLocInput" class="filter-input" style="width: 100%; height: 42px;">
-      </div>
-
-      <div style="margin-bottom: 1.25rem;">
-        <label style="display: block; font-size: 0.825rem; font-weight: 700; color: #334155; margin-bottom: 0.35rem;">Reason for Rescheduling *</label>
-        <textarea name="reason" id="rescheduleReasonInput" rows="3" required class="filter-input" placeholder="e.g. Need to adjust visit timing due to harvest transport schedule..." style="width: 100%; font-family: inherit; font-size: 0.85rem;"></textarea>
-      </div>
-
-      <div style="display: flex; gap: 0.5rem; justify-content: flex-end;">
-        <button type="button" onclick="closeBuyerRescheduleModal()" class="btn btn-secondary">Cancel</button>
-        <button type="submit" class="btn btn-primary" style="background: #0284c7; font-weight: 700;">
-          Send Reschedule Request &rarr;
-        </button>
-      </div>
-    </form>
-  </div>
-</div>
-
-<!-- MODAL: WRITE BUYER REVIEW -->
-<div id="buyerReviewModal" class="modal-backdrop" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65); z-index: 9999; align-items: center; justify-content: center; padding: 1rem; backdrop-filter: blur(4px);">
-  <div style="background: white; border-radius: 16px; max-width: 560px; width: 100%; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.2); overflow: hidden;">
-    <div style="background: #f59e0b; color: white; padding: 1.25rem 1.5rem; display: flex; justify-content: space-between; align-items: center;">
-      <div>
-        <h3 id="reviewModalTitle" style="margin: 0; font-size: 1.2rem; font-weight: 800; color: white;">Rate Seller & Write Review</h3>
-        <div style="font-size: 0.8rem; opacity: 0.95; margin-top: 0.15rem;">Seller: <strong id="reviewFarmerName"></strong> &bull; Product: <strong id="reviewProductName"></strong></div>
-      </div>
-      <button type="button" onclick="closeBuyerReviewModal()" style="background: transparent; border: none; color: white; font-size: 1.5rem; cursor: pointer;">&times;</button>
-    </div>
-
-    <form action="{{ url_for('submit_review_route') }}" method="POST" enctype="multipart/form-data" style="padding: 1.5rem;">
-      <input type="hidden" name="review_id" id="reviewEditId">
-      <input type="hidden" name="farmer_id" id="reviewFarmerId">
-      <input type="hidden" name="meeting_id" id="reviewMeetingId">
-      <input type="hidden" name="transaction_id" id="reviewTransactionId">
-
-      <div style="margin-bottom: 1.25rem; text-align: center;">
-        <label style="display: block; font-size: 0.85rem; font-weight: 700; color: #334155; margin-bottom: 0.5rem;">Overall Star Rating *</label>
-        <select name="rating" required style="font-size: 1.2rem; font-weight: 800; color: #b45309; padding: 0.4rem 1rem; border-radius: 8px; border: 2px solid #fde68a; background: #fffdf5;">
-          <option value="5">★★★★★ 5 Stars - Outstanding</option>
-          <option value="4">★★★★☆ 4 Stars - Very Good</option>
-          <option value="3">★★★☆☆ 3 Stars - Average</option>
-          <option value="2">★★☆☆☆ 2 Stars - Below Average</option>
-          <option value="1">★☆☆☆☆ 1 Star - Poor Experience</option>
-        </select>
-      </div>
-
-      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 1.25rem; background: #f8fafc; padding: 1rem; border-radius: 10px;">
-        <div>
-          <label style="font-size: 0.75rem; font-weight: 700; color: #475569; display: block; margin-bottom: 0.25rem;">Product Quality</label>
-          <select name="quality_rating" class="filter-select" style="width: 100%; height: 36px; font-size: 0.8rem;">
-            <option value="5">5★ (Excellent)</option>
-            <option value="4">4★ (Good)</option>
-            <option value="3">3★ (Acceptable)</option>
-            <option value="2">2★ (Poor)</option>
-            <option value="1">1★ (Defective)</option>
-          </select>
-        </div>
-
-        <div>
-          <label style="font-size: 0.75rem; font-weight: 700; color: #475569; display: block; margin-bottom: 0.25rem;">Freshness</label>
-          <select name="freshness_rating" class="filter-select" style="width: 100%; height: 36px; font-size: 0.8rem;">
-            <option value="5">5★ (Farm Fresh)</option>
-            <option value="4">4★ (Fresh)</option>
-            <option value="3">3★ (Fair)</option>
-            <option value="2">2★ (Wilting/Old)</option>
-            <option value="1">1★ (Spoiled)</option>
-          </select>
-        </div>
-
-        <div>
-          <label style="font-size: 0.75rem; font-weight: 700; color: #475569; display: block; margin-bottom: 0.25rem;">Seller Communication</label>
-          <select name="communication_rating" class="filter-select" style="width: 100%; height: 36px; font-size: 0.8rem;">
-            <option value="5">5★ (Prompt & Helpful)</option>
-            <option value="4">4★ (Good)</option>
-            <option value="3">3★ (Slow Response)</option>
-            <option value="2">2★ (Unresponsive)</option>
-            <option value="1">1★ (Unprofessional)</option>
-          </select>
-        </div>
-
-        <div>
-          <label style="font-size: 0.75rem; font-weight: 700; color: #475569; display: block; margin-bottom: 0.25rem;">Price Satisfaction</label>
-          <select name="price_rating" class="filter-select" style="width: 100%; height: 36px; font-size: 0.8rem;">
-            <option value="5">5★ (Great Value)</option>
-            <option value="4">4★ (Fair Price)</option>
-            <option value="3">3★ (Market Average)</option>
-            <option value="2">2★ (Slightly High)</option>
-            <option value="1">1★ (Overpriced)</option>
-          </select>
-        </div>
-      </div>
-
-      <div style="margin-bottom: 1.25rem;">
-        <label style="display: block; font-size: 0.825rem; font-weight: 700; color: #334155; margin-bottom: 0.35rem;">Review Comments & Feedback *</label>
-        <textarea name="comment" id="reviewComment" rows="3" required class="filter-input" placeholder="Share your experience inspecting crops, meeting the farmer, product freshness, and deal fairness..." style="width: 100%; font-family: inherit; font-size: 0.85rem;"></textarea>
-      </div>
-
-      <div style="margin-bottom: 1.25rem;">
-        <label style="display: block; font-size: 0.825rem; font-weight: 700; color: #334155; margin-bottom: 0.35rem;">Upload Photo of Delivered Produce (Optional)</label>
-        <input type="file" name="review_photo" accept="image/*" class="filter-input" style="width: 100%; font-size: 0.82rem; padding: 0.4rem; background: #ffffff;">
-        <div style="font-size: 0.75rem; color: #64748b; margin-top: 0.25rem;">Upload a real photo of the received produce to verify quality for other buyers.</div>
-      </div>
-
-      <div style="display: flex; gap: 0.5rem; justify-content: flex-end;">
-        <button type="button" onclick="closeBuyerReviewModal()" class="btn btn-secondary">Cancel</button>
-        <button type="submit" class="btn btn-primary" style="background: #f59e0b; border-color: #d97706; font-weight: 700;">
-          <span id="reviewSubmitBtnText">Submit Review ⭐</span>
-        </button>
-      </div>
-    </form>
-  </div>
-</div>
 
 {% endblock %}

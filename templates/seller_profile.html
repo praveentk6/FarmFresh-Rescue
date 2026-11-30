@@ -239,8 +239,13 @@
                         <span style="font-weight: 500; font-size: 0.8rem; color: #64748b;">&bull; Purchased {{ r.product_name }}</span>
                       {% endif %}
                     </div>
-                    <div style="font-size: 0.78rem; color: #94a3b8;">
-                      Reviewed on {{ r.created_at[:10] }}
+                    <div style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.78rem; color: #94a3b8; margin-top: 0.15rem;">
+                      {% if r.is_verified_purchase %}
+                        <span style="background: #dcfce7; color: #15803d; font-size: 0.68rem; font-weight: 800; padding: 0.1rem 0.45rem; border-radius: 4px; display: inline-flex; align-items: center; gap: 0.2rem;">
+                          ✓ Verified Purchase
+                        </span>
+                      {% endif %}
+                      <span>Reviewed on {{ r.created_at[:10] }}</span>
                       {% if r.updated_at and r.updated_at != r.created_at %}
                         <span style="color: #64748b;">(edited {{ r.updated_at[:10] }})</span>
                       {% endif %}
@@ -255,9 +260,15 @@
                 </div>
               </div>
 
+              {% if r.review_title %}
+                <h4 style="font-weight: 800; font-size: 0.98rem; color: #0f172a; margin: 0.5rem 0 0.25rem 0;">
+                  "{{ r.review_title }}"
+                </h4>
+              {% endif %}
+
               {% if r.comment %}
-                <p style="color: #334155; font-size: 0.92rem; line-height: 1.5; margin: 0.65rem 0 0.85rem 0;">
-                  "{{ r.comment }}"
+                <p style="color: #334155; font-size: 0.92rem; line-height: 1.5; margin: 0.4rem 0 0.85rem 0;">
+                  {{ r.comment }}
                 </p>
               {% endif %}
 
@@ -270,9 +281,20 @@
               <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; font-size: 0.75rem; color: #64748b;">
                 <span style="background: #f1f5f9; padding: 0.2rem 0.55rem; border-radius: 4px;">Quality: {{ r.quality_rating }}★</span>
                 <span style="background: #f1f5f9; padding: 0.2rem 0.55rem; border-radius: 4px;">Freshness: {{ r.freshness_rating }}★</span>
+                <span style="background: #f1f5f9; padding: 0.2rem 0.55rem; border-radius: 4px;">Delivery: {{ r.delivery_rating or r.freshness_rating }}★</span>
                 <span style="background: #f1f5f9; padding: 0.2rem 0.55rem; border-radius: 4px;">Communication: {{ r.communication_rating }}★</span>
                 <span style="background: #f1f5f9; padding: 0.2rem 0.55rem; border-radius: 4px;">Price: {{ r.price_rating }}★</span>
               </div>
+
+              {% if r.seller_response %}
+                <div style="background: #f0fdf4; border-left: 3px solid #16a34a; border-radius: 6px; padding: 0.75rem 1rem; margin-top: 0.85rem;">
+                  <div style="font-size: 0.75rem; font-weight: 800; color: #15803d; display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.25rem;">
+                    <span>👨‍🌾 Seller Response (from {{ seller.name }}):</span>
+                    {% if r.seller_responded_at %}<span style="color: #64748b; font-weight: 400; font-size: 0.72rem;">{{ r.seller_responded_at[:10] }}</span>{% endif %}
+                  </div>
+                  <p style="margin: 0; font-size: 0.88rem; color: #166534; line-height: 1.5;">{{ r.seller_response }}</p>
+                </div>
+              {% endif %}
             </div>
           {% endfor %}
         </div>

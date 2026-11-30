@@ -792,6 +792,31 @@ def init_db():
             cursor.execute("ALTER TABLE buyer_reviews ADD COLUMN product_photo TEXT")
         except Exception:
             pass
+    if 'order_id' not in br_cols:
+        try:
+            cursor.execute("ALTER TABLE buyer_reviews ADD COLUMN order_id INTEGER")
+        except Exception:
+            pass
+    if 'review_title' not in br_cols:
+        try:
+            cursor.execute("ALTER TABLE buyer_reviews ADD COLUMN review_title TEXT")
+        except Exception:
+            pass
+    if 'delivery_rating' not in br_cols:
+        try:
+            cursor.execute("ALTER TABLE buyer_reviews ADD COLUMN delivery_rating REAL DEFAULT 5")
+        except Exception:
+            pass
+    if 'seller_response' not in br_cols:
+        try:
+            cursor.execute("ALTER TABLE buyer_reviews ADD COLUMN seller_response TEXT")
+        except Exception:
+            pass
+    if 'seller_responded_at' not in br_cols:
+        try:
+            cursor.execute("ALTER TABLE buyer_reviews ADD COLUMN seller_responded_at TIMESTAMP")
+        except Exception:
+            pass
 
     cursor.execute("PRAGMA table_info(seller_verifications)")
     sv_cols = [r[1] for r in cursor.fetchall()]
@@ -4920,13 +4945,15 @@ def get_verification_stats():
 # BUYER REVIEW AND RATING SYSTEM
 # ----------------------------------------------------------------------------
 
-def submit_buyer_review(buyer_id, farmer_id, rating, comment, quality_rating=5.0,
+def submit_buyer_review(buyer_id, farmer_id=None, rating=5.0, comment='', quality_rating=5.0,
                         freshness_rating=5.0, communication_rating=5.0, price_rating=5.0,
                         overall_rating=None, meeting_id=None, transaction_id=None, product_id=None,
-                        review_photo=None, product_photo=None):
+                        review_photo=None, product_photo=None, order_id=None, review_title=None,
+                        delivery_rating=5.0):
     """
-    Buyer submits a review with 1-5 star ratings and detailed category scores.
-    Enforces 1 review per completed transaction / meeting.
+    Buyer submits a review with 1-5 star ratings, detailed category scores, title, and optional photo.
+    Enforces 1 review per completed delivered order, transaction, or meeting.
+    Strict eligibility check: orders must have status in ('Delivered', 'Completed').
     Recalculates seller average rating and total reviews.
     """
     try:
@@ -4941,7 +4968,49 @@ def submit_buyer_review(buyer_id, farmer_id, rating, comment, quality_rating=5.0
             return False, "Buyer account not found", None
         buyer_name = b_row['name']
 
+        # Product & farmer resolution from order_id if supplied
+        prod_name = None
+        if order_id:
+            cursor.execute("""
+                SELECT e.*, l.farmer_id as l_farmer_id, l.crop_name, l.photo as listing_photo
+                FROM enquiries e
+                JOIN listings l ON e.listing_id = l.id
+                WHERE e.id = ?
+            """, (order_id,))
+            o_row = cursor.fetchone()
+            if not o_row:
+                conn.close()
+                return False, "Order not found", None
+
+            if o_row['buyer_id'] != buyer_id:
+                conn.close()
+                return False, "Unauthorized: You did not place this order", None
+
+            # Strictly verify delivery status: only Delivered or Completed allowed
+            if o_row['status'] not in ('Delivered', 'Completed'):
+                conn.close()
+                return False, f"Reviews can only be submitted after the produce has been successfully delivered (current status: {o_row['status']}).", None
+
+            # Enforce single review per order
+            cursor.execute("SELECT id FROM buyer_reviews WHERE buyer_id = ? AND order_id = ?", (buyer_id, order_id))
+            if cursor.fetchone():
+                conn.close()
+                return False, "You have already submitted a review for this delivered order.", None
+
+            farmer_id = o_row['l_farmer_id']
+            prod_name = o_row['crop_name']
+            if not product_photo:
+                product_photo = o_row['fresh_product_image'] or o_row['listing_photo']
+
         # Farmer info
+        if not farmer_id and meeting_id:
+            cursor.execute("SELECT farmer_id, product_name FROM direct_meetings WHERE id = ?", (meeting_id,))
+            m_row = cursor.fetchone()
+            if m_row:
+                farmer_id = m_row['farmer_id']
+                if not prod_name:
+                    prod_name = m_row['product_name']
+
         cursor.execute("SELECT name FROM users WHERE id = ?", (farmer_id,))
         f_row = cursor.fetchone()
         if not f_row:
@@ -4949,14 +5018,13 @@ def submit_buyer_review(buyer_id, farmer_id, rating, comment, quality_rating=5.0
             return False, "Seller account not found", None
         farmer_name = f_row['name']
 
-        # Product name resolution
-        prod_name = None
-        if meeting_id:
+        # Product name resolution for meeting / transaction / product_id
+        if meeting_id and not prod_name:
             cursor.execute("SELECT product_name FROM direct_meetings WHERE id = ?", (meeting_id,))
             m_row = cursor.fetchone()
             if m_row:
                 prod_name = m_row['product_name']
-        elif transaction_id:
+        elif transaction_id and not prod_name:
             cursor.execute("SELECT product_name FROM direct_sales WHERE id = ?", (transaction_id,))
             s_row = cursor.fetchone()
             if s_row:
@@ -5013,22 +5081,24 @@ def submit_buyer_review(buyer_id, farmer_id, rating, comment, quality_rating=5.0
         f_r = max(1.0, min(5.0, float(freshness_rating or 5.0)))
         c_r = max(1.0, min(5.0, float(communication_rating or 5.0)))
         p_r = max(1.0, min(5.0, float(price_rating or 5.0)))
+        d_r = max(1.0, min(5.0, float(delivery_rating or 5.0)))
         o_r = max(1.0, min(5.0, float(overall_rating or r)))
 
+        clean_title = (review_title or '').strip()
         now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
 
         cursor.execute("""
             INSERT INTO buyer_reviews (
-                buyer_id, farmer_id, transaction_id, meeting_id, product_id,
+                buyer_id, farmer_id, transaction_id, meeting_id, product_id, order_id,
                 buyer_name, farmer_name, product_name, rating,
-                quality_rating, freshness_rating, communication_rating, price_rating, overall_rating,
-                comment, review_photo, product_photo, is_verified_purchase, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+                quality_rating, freshness_rating, communication_rating, price_rating, delivery_rating, overall_rating,
+                review_title, comment, review_photo, product_photo, is_verified_purchase, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
         """, (
-            buyer_id, farmer_id, transaction_id, meeting_id, product_id,
+            buyer_id, farmer_id, transaction_id, meeting_id, product_id, order_id,
             buyer_name, farmer_name, prod_name, r,
-            q_r, f_r, c_r, p_r, o_r,
-            comment or '', review_photo, product_photo, now_str
+            q_r, f_r, c_r, p_r, d_r, o_r,
+            clean_title, comment or '', review_photo, product_photo, now_str
         ))
         review_id = cursor.lastrowid
 
@@ -5425,10 +5495,10 @@ def delete_buyer_review(review_id):
 
 def update_buyer_review(review_id, buyer_id, rating, comment, quality_rating=None,
                         freshness_rating=None, communication_rating=None, price_rating=None,
-                        overall_rating=None, review_photo=None):
+                        overall_rating=None, review_photo=None, review_title=None, delivery_rating=None):
     """
     Allow a buyer to edit their existing submitted review.
-    Updates ratings, comments, optional produce photo, and recalculates the seller's aggregate score.
+    Updates ratings, title, comments, optional produce photo, and recalculates the seller's aggregate score.
     """
     try:
         conn = get_db()
@@ -5454,7 +5524,9 @@ def update_buyer_review(review_id, buyer_id, rating, comment, quality_rating=Non
         f_r = max(1.0, min(5.0, float(freshness_rating if freshness_rating is not None else review['freshness_rating'] or r)))
         c_r = max(1.0, min(5.0, float(communication_rating if communication_rating is not None else review['communication_rating'] or r)))
         p_r = max(1.0, min(5.0, float(price_rating if price_rating is not None else review['price_rating'] or r)))
+        d_r = max(1.0, min(5.0, float(delivery_rating if delivery_rating is not None else (review['delivery_rating'] if 'delivery_rating' in review.keys() and review['delivery_rating'] else f_r))))
         o_r = max(1.0, min(5.0, float(overall_rating if overall_rating is not None else r)))
+        clean_title = (review_title or (review['review_title'] if 'review_title' in review.keys() and review['review_title'] else '')).strip()
 
         now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
 
@@ -5462,29 +5534,33 @@ def update_buyer_review(review_id, buyer_id, rating, comment, quality_rating=Non
             cursor.execute("""
                 UPDATE buyer_reviews
                 SET rating = ?,
+                    review_title = ?,
                     comment = ?,
                     quality_rating = ?,
                     freshness_rating = ?,
                     communication_rating = ?,
                     price_rating = ?,
+                    delivery_rating = ?,
                     overall_rating = ?,
                     review_photo = ?,
                     updated_at = ?
                 WHERE id = ?
-            """, (r, comment or '', q_r, f_r, c_r, p_r, o_r, review_photo, now_str, review_id))
+            """, (r, clean_title, comment or '', q_r, f_r, c_r, p_r, d_r, o_r, review_photo, now_str, review_id))
         else:
             cursor.execute("""
                 UPDATE buyer_reviews
                 SET rating = ?,
+                    review_title = ?,
                     comment = ?,
                     quality_rating = ?,
                     freshness_rating = ?,
                     communication_rating = ?,
                     price_rating = ?,
+                    delivery_rating = ?,
                     overall_rating = ?,
                     updated_at = ?
                 WHERE id = ?
-            """, (r, comment or '', q_r, f_r, c_r, p_r, o_r, now_str, review_id))
+            """, (r, clean_title, comment or '', q_r, f_r, c_r, p_r, d_r, o_r, now_str, review_id))
 
         # Recalculate seller rating and total reviews
         cursor.execute("SELECT COUNT(*), AVG(rating) FROM buyer_reviews WHERE farmer_id = ?", (farmer_id,))
@@ -5507,6 +5583,55 @@ def update_buyer_review(review_id, buyer_id, rating, comment, quality_rating=Non
         except Exception:
             pass
         return False, str(e), None
+
+def respond_seller_review(review_id, farmer_id, response_text):
+    """
+    Seller responds to a buyer review. Validates farmer ownership.
+    Stores response text and timestamp, and notifies buyer.
+    """
+    try:
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM buyer_reviews WHERE id = ?", (review_id,))
+        rev = cursor.fetchone()
+        if not rev:
+            conn.close()
+            return False, "Review not found"
+        if rev['farmer_id'] != farmer_id:
+            conn.close()
+            return False, "Unauthorized: You can only respond to reviews on your own farm produce"
+
+        clean_resp = (response_text or '').strip()
+        if not clean_resp:
+            conn.close()
+            return False, "Response text cannot be empty"
+
+        now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        cursor.execute("""
+            UPDATE buyer_reviews
+            SET seller_response = ?,
+                seller_responded_at = ?,
+                updated_at = ?
+            WHERE id = ?
+        """, (clean_resp, now_str, now_str, review_id))
+        conn.commit()
+        conn.close()
+
+        # In-app notification to buyer
+        create_notification(
+            rev['buyer_id'],
+            f"Farmer Response to Your Review on {rev['product_name'] or 'Produce'} 🌾",
+            f"The farmer replied: \"{clean_resp[:70]}...\"",
+            notif_type='order',
+            link="/buyer#reviews"
+        )
+        return True, "Response posted successfully!"
+    except Exception as e:
+        try:
+            conn.close()
+        except Exception:
+            pass
+        return False, str(e)
 
 def get_product_reviews(product_id=None, crop_name=None, farmer_id=None, limit=50):
     """

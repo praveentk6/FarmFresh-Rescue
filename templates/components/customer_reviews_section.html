@@ -229,10 +229,17 @@
             </span>
           </div>
 
+          <!-- Review Title (if provided) -->
+          {% if r.review_title %}
+            <h4 style="font-weight: 800; font-size: 1rem; color: #0f172a; margin: 0 0 0.4rem 0;">
+              "{{ r.review_title }}"
+            </h4>
+          {% endif %}
+
           <!-- Written Review Description / Comment -->
           <p style="color: #334155; font-size: 0.92rem; line-height: 1.6; margin: 0 0 1rem 0; word-break: break-word; flex: 1;">
             {% if r.comment %}
-              "{{ r.comment }}"
+              {{ r.comment }}
             {% else %}
               <em style="color: #94a3b8;">Buyer provided star rating without additional comments.</em>
             {% endif %}
@@ -253,9 +260,21 @@
           <div style="display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: auto; padding-top: 0.75rem; border-top: 1px solid #f1f5f9; font-size: 0.74rem;">
             <span style="background: #f1f5f9; color: #475569; padding: 0.2rem 0.5rem; border-radius: 6px;">Quality: <strong>{{ r.quality_rating }}★</strong></span>
             <span style="background: #f1f5f9; color: #475569; padding: 0.2rem 0.5rem; border-radius: 6px;">Freshness: <strong>{{ r.freshness_rating }}★</strong></span>
+            <span style="background: #f1f5f9; color: #475569; padding: 0.2rem 0.5rem; border-radius: 6px;">Delivery: <strong>{{ r.delivery_rating or r.freshness_rating }}★</strong></span>
             <span style="background: #f1f5f9; color: #475569; padding: 0.2rem 0.5rem; border-radius: 6px;">Comms: <strong>{{ r.communication_rating }}★</strong></span>
             <span style="background: #f1f5f9; color: #475569; padding: 0.2rem 0.5rem; border-radius: 6px;">Price: <strong>{{ r.price_rating }}★</strong></span>
           </div>
+
+          <!-- Seller Response (if available) -->
+          {% if r.seller_response %}
+            <div style="background: #f0fdf4; border-left: 3px solid #16a34a; border-radius: 6px; padding: 0.65rem 0.85rem; margin-top: 0.75rem;">
+              <div style="font-size: 0.75rem; font-weight: 800; color: #15803d; display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.2rem;">
+                <span>👨‍🌾 Seller Response:</span>
+                {% if r.seller_responded_at %}<span style="color: #64748b; font-weight: 400; font-size: 0.7rem;">{{ r.seller_responded_at[:10] }}</span>{% endif %}
+              </div>
+              <p style="margin: 0; font-size: 0.85rem; color: #166534; line-height: 1.45;">{{ r.seller_response }}</p>
+            </div>
+          {% endif %}
 
         </div>
       {% endfor %}
@@ -370,15 +389,23 @@
         </div>
 
         <div>
-          <label style="font-size: 0.78rem; font-weight: 700; color: #334155; display: block; margin-bottom: 0.25rem;">Price Satisfaction</label>
-          <select name="price_rating" id="modalPriceRating" class="filter-select" style="width: 100%; height: 38px; font-size: 0.82rem;">
-            <option value="5" {% if not existing_review or existing_review.price_rating == 5.0 %}selected{% endif %}>5★ (High Value / Great Price)</option>
-            <option value="4" {% if existing_review and existing_review.price_rating == 4.0 %}selected{% endif %}>4★ (Fair Price)</option>
-            <option value="3" {% if existing_review and existing_review.price_rating == 3.0 %}selected{% endif %}>3★ (Market Average)</option>
-            <option value="2" {% if existing_review and existing_review.price_rating == 2.0 %}selected{% endif %}>2★ (Slightly High)</option>
-            <option value="1" {% if existing_review and existing_review.price_rating == 1.0 %}selected{% endif %}>1★ (Overpriced)</option>
+          <label style="font-size: 0.78rem; font-weight: 700; color: #334155; display: block; margin-bottom: 0.25rem;">Delivery Experience</label>
+          <select name="delivery_rating" id="modalDeliveryRating" class="filter-select" style="width: 100%; height: 38px; font-size: 0.82rem;">
+            <option value="5" {% if not existing_review or (existing_review.delivery_rating is defined and existing_review.delivery_rating == 5.0) %}selected{% endif %}>5★ (Smooth & Prompt)</option>
+            <option value="4" {% if existing_review and existing_review.delivery_rating is defined and existing_review.delivery_rating == 4.0 %}selected{% endif %}>4★ (On-Time)</option>
+            <option value="3" {% if existing_review and existing_review.delivery_rating is defined and existing_review.delivery_rating == 3.0 %}selected{% endif %}>3★ (Minor Delay)</option>
+            <option value="2" {% if existing_review and existing_review.delivery_rating is defined and existing_review.delivery_rating == 2.0 %}selected{% endif %}>2★ (Substantial Delay)</option>
+            <option value="1" {% if existing_review and existing_review.delivery_rating is defined and existing_review.delivery_rating == 1.0 %}selected{% endif %}>1★ (Problematic)</option>
           </select>
         </div>
+      </div>
+
+      <!-- Review Title -->
+      <div style="margin-bottom: 1.25rem;">
+        <label style="display: block; font-size: 0.85rem; font-weight: 700; color: #334155; margin-bottom: 0.35rem;">
+          Review Title *
+        </label>
+        <input type="text" name="review_title" id="prodModalTitleInput" required class="filter-input" placeholder="e.g. Crisp, high-grade farm produce delivered on time" value="{{ existing_review.review_title if existing_review and existing_review.review_title else '' }}" style="width: 100%; height: 42px; border-radius: 8px; font-size: 0.9rem;">
       </div>
 
       <!-- Written Review Feedback -->

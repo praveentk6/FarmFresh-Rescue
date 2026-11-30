@@ -5682,13 +5682,14 @@ textarea.form-control {
 .buyer-feature-tabs-wrap {
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 14px;
-  padding: 0.65rem 0.75rem;
+  border-radius: 16px;
+  padding: 0.65rem 0.85rem;
   margin-bottom: 2rem;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
   position: sticky;
   top: 1rem;
   z-index: 40;
+  overflow: hidden !important;
   scrollbar-width: none !important;
   -ms-overflow-style: none !important;
 }
@@ -5698,14 +5699,15 @@ textarea.form-control {
   display: none !important;
   width: 0 !important;
   height: 0 !important;
+  background: transparent !important;
 }
 
 .farmer-feature-tabs,
 .buyer-feature-tabs {
-  display: flex;
+  display: flex !important;
   align-items: center;
   gap: 0.5rem;
-  flex-wrap: wrap; /* Wraps cleanly on desktop: eliminates ugly horizontal scrollbars and shows all tabs! */
+  flex-wrap: wrap !important; /* Wraps cleanly across desktop, laptop, and tablet: zero ugly scrollbars! */
   scrollbar-width: none !important;
   -ms-overflow-style: none !important;
 }
@@ -5715,23 +5717,14 @@ textarea.form-control {
   display: none !important;
   width: 0 !important;
   height: 0 !important;
+  background: transparent !important;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 640px) {
   .farmer-feature-tabs,
   .buyer-feature-tabs {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    padding-bottom: 0.25rem;
-    scrollbar-width: none !important;
-    -ms-overflow-style: none !important;
-  }
-  .farmer-feature-tabs::-webkit-scrollbar,
-  .buyer-feature-tabs::-webkit-scrollbar {
-    display: none !important;
-    width: 0 !important;
-    height: 0 !important;
+    gap: 0.35rem;
+    flex-wrap: wrap !important;
   }
 }
 
