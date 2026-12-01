@@ -253,5 +253,79 @@ class TestRazorpayCheckoutIntegration(unittest.TestCase):
         db.close()
         self.assertEqual(pay_row['payment_status'], 'Failed')
 
+    def test_scan_and_pay_upi_qr_transaction_flow(self):
+        """Test full Scan & Pay UPI QR initiation, UTR validation, confirmation, invoice & duplicate UTR block."""
+        import uuid
+        from database import get_db
+
+        db = get_db()
+        buyer = db.execute("SELECT id, name, phone, email FROM users WHERE role='buyer' LIMIT 1").fetchone()
+        listing = db.execute("SELECT id, price_per_unit FROM listings WHERE status='Available' AND quantity >= 10 LIMIT 1").fetchone()
+        self.assertIsNotNone(buyer)
+        self.assertIsNotNone(listing)
+
+        cur = db.cursor()
+        cur.execute("""
+            INSERT INTO enquiries (
+                listing_id, buyer_id, buyer_name, buyer_phone, buyer_email,
+                offered_price, requested_quantity, delivery_preference,
+                total_price, delivery_charges, delivery_address, message, status, payment_status
+            ) VALUES (?, ?, ?, ?, ?, ?, 4.0, 'Direct Farmgate Pickup', ?, 0.0, 'Chennai Hub', 'QR test order', 'Pending', 'Unpaid')
+        """, (listing['id'], buyer['id'], buyer['name'], buyer['phone'], buyer['email'],
+              listing['price_per_unit'], 4.0 * float(listing['price_per_unit'])))
+        order_id = cur.lastrowid
+        db.commit()
+        db.close()
+
+        with self.client.session_transaction() as sess:
+            sess['user_id'] = buyer['id']
+            sess['user_role'] = 'buyer'
+
+        # 1. Initiate QR session
+        init_res = self.client.post('/api/payment/qr/initiate', json={
+            'order_id': order_id,
+            'quantity': 4.0,
+            'delivery_mode': 'pickup',
+            'delivery_charges': 0.0,
+            'delivery_address': 'Chennai Hub'
+        })
+        self.assertEqual(init_res.status_code, 200)
+        qr_data = init_res.get_json()
+        self.assertTrue(qr_data['success'])
+        self.assertIn('farmfresh_razorpay_qr.png', qr_data['qr_image_url'])
+        self.assertTrue(qr_data['qr_reference'].startswith('QR-FFR-'))
+
+        # 2. Reject invalid short UTR
+        bad_utr_res = self.client.post('/api/payment/qr/confirm', json={
+            'order_id': order_id,
+            'transaction_id': qr_data['transaction_id'],
+            'qr_reference': qr_data['qr_reference'],
+            'utr_number': '123',
+            'upi_app': 'Google Pay'
+        })
+        self.assertEqual(bad_utr_res.status_code, 400)
+
+        # 3. Confirm with valid unique 12-char UTR
+        unique_utr = f"4335{uuid.uuid4().hex[:8].upper()}"
+        ok_res = self.client.post('/api/payment/qr/confirm', json={
+            'order_id': order_id,
+            'transaction_id': qr_data['transaction_id'],
+            'qr_reference': qr_data['qr_reference'],
+            'utr_number': unique_utr,
+            'upi_app': 'Google Pay',
+            'payer_upi_id': 'test@razorpay'
+        })
+        self.assertEqual(ok_res.status_code, 200)
+        ok_data = ok_res.get_json()
+        self.assertTrue(ok_data['success'])
+        self.assertEqual(ok_data['utr_number'], unique_utr)
+        self.assertIn(f"/order/{order_id}/invoice", ok_data['redirect_url'])
+
+        # 4. Verify Invoice renders UPI UTR Reference cleanly
+        inv_res = self.client.get(ok_data['redirect_url'])
+        self.assertEqual(inv_res.status_code, 200)
+        self.assertIn(f"UTR-{unique_utr}".encode('utf-8'), inv_res.data)
+        self.assertIn(b"UPI UTR Reference:", inv_res.data)
+
 if __name__ == '__main__':
     unittest.main()

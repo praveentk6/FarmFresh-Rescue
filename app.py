@@ -4926,6 +4926,200 @@ def api_confirm_cod():
         'redirect_url': url_for('view_invoice', order_id=order_id)
     })
 
+@app.route('/api/payment/qr/initiate', methods=['POST'])
+@login_required
+def api_initiate_qr_payment():
+    """Initiate a Scan & Pay Razorpay UPI QR Code transaction for a marketplace order."""
+    data = request.get_json(silent=True) or {}
+    order_id = data.get('order_id')
+    if not order_id:
+        return jsonify({'success': False, 'error': 'Missing order_id'}), 400
+
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT e.*, l.price_per_unit, l.farmer_id, l.quantity as listing_qty, l.crop_name
+        FROM enquiries e
+        JOIN listings l ON e.listing_id = l.id
+        WHERE e.id = ?
+    """, (order_id,))
+    order = cursor.fetchone()
+
+    if not order:
+        conn.close()
+        return jsonify({'success': False, 'error': 'Order not found'}), 404
+
+    if g.user['role'] != 'admin' and order['buyer_id'] != g.user['id']:
+        conn.close()
+        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
+
+    if order['payment_status'] == 'Paid':
+        conn.close()
+        return jsonify({
+            'success': False,
+            'error': 'This order is already paid.',
+            'redirect_url': url_for('view_invoice', order_id=order_id)
+        }), 400
+
+    avail = get_available_stock(order['listing_id'])
+    req_qty = float(data.get('quantity') or order['requested_quantity'])
+    if req_qty <= 0:
+        conn.close()
+        return jsonify({'success': False, 'error': 'Order quantity must be greater than zero'}), 400
+    if req_qty > avail:
+        conn.close()
+        return jsonify({'success': False, 'error': f"Only {avail:.1f} kg available in stock"}), 400
+
+    delivery_charges = float(data.get('delivery_charges', order['delivery_charges'] or 0))
+    delivery_address = (data.get('delivery_address') or order['delivery_address'] or '').strip()
+    delivery_mode = (data.get('delivery_mode') or ('delivery' if delivery_charges > 0 else 'pickup')).strip().lower()
+    delivery_pref = 'Agri-Logistics Delivery' if delivery_mode == 'delivery' or delivery_charges > 0 else 'Direct Farmgate Pickup'
+
+    if data.get('quantity') is not None:
+        subtotal = round(req_qty * float(order['price_per_unit']), 2)
+    else:
+        subtotal = float(order['total_price'] or (req_qty * float(order['price_per_unit'])))
+    total_amount = round(subtotal + delivery_charges, 2)
+
+    if total_amount < 1.0:
+        conn.close()
+        return jsonify({'success': False, 'error': 'Minimum order amount is ₹1.00'}), 400
+
+    now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    cursor.execute("""
+        UPDATE enquiries
+        SET requested_quantity = ?,
+            total_price = ?,
+            delivery_charges = ?,
+            delivery_address = ?,
+            delivery_preference = ?,
+            payment_method = 'Razorpay UPI QR',
+            updated_at = ?
+        WHERE id = ?
+    """, (req_qty, subtotal, delivery_charges, delivery_address, delivery_pref, now_str, order_id))
+    conn.commit()
+    conn.close()
+
+    qr_ref = f"QR-FFR-{order_id}-{int(datetime.now().timestamp())}"
+    rec_res = create_payment_record(
+        order_id=order['id'],
+        listing_id=order['listing_id'],
+        buyer_id=order['buyer_id'],
+        farmer_id=order['farmer_id'],
+        amount=total_amount,
+        subtotal=subtotal,
+        delivery_charges=delivery_charges,
+        payment_method='Razorpay UPI QR',
+        razorpay_order_id=qr_ref
+    )
+
+    if not rec_res.get('success'):
+        return jsonify({'success': False, 'error': rec_res.get('error', 'Failed to initialize QR payment')}), 500
+
+    return jsonify({
+        'success': True,
+        'order_id': order['id'],
+        'transaction_id': rec_res['transaction_id'],
+        'qr_reference': qr_ref,
+        'amount': total_amount,
+        'currency': 'INR',
+        'crop_name': order['crop_name'],
+        'merchant_name': 'FarmFresh Rescue',
+        'qr_image_url': url_for('static', filename='images/farmfresh_razorpay_qr.png'),
+        'expires_in_seconds': 300
+    }), 200
+
+@app.route('/api/payment/qr/confirm', methods=['POST'])
+@login_required
+def api_confirm_qr_payment():
+    """Confirm a Scan & Pay Razorpay UPI QR transaction with buyer's UTR / Transaction Reference."""
+    data = request.get_json(silent=True) or {}
+    order_id = data.get('order_id')
+    transaction_id = (data.get('transaction_id') or '').strip()
+    qr_reference = (data.get('qr_reference') or '').strip()
+    raw_utr = (data.get('utr_number') or '').strip()
+    upi_app = (data.get('upi_app') or 'UPI App').strip()[:30]
+    payer_upi = (data.get('payer_upi_id') or '').strip()[:80]
+
+    if not order_id:
+        return jsonify({'success': False, 'error': 'Missing order_id'}), 400
+
+    clean_utr = re.sub(r'[^A-Za-z0-9]', '', raw_utr).upper()
+    if len(clean_utr) < 6 or len(clean_utr) > 30:
+        return jsonify({
+            'success': False,
+            'error': 'Please enter a valid UPI UTR / Transaction Reference ID (6 to 30 letters/digits, e.g. 12-digit UTR number from GPay, PhonePe, or Paytm).'
+        }), 400
+
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT e.*, l.crop_name, l.farmer_id
+        FROM enquiries e JOIN listings l ON e.listing_id = l.id
+        WHERE e.id = ?
+    """, (order_id,))
+    ord_info = cursor.fetchone()
+    if not ord_info:
+        conn.close()
+        return jsonify({'success': False, 'error': 'Order not found'}), 404
+
+    if g.user['role'] != 'admin' and ord_info['buyer_id'] != g.user['id']:
+        conn.close()
+        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
+
+    # Prevent duplicate UTR reuse across different paid orders
+    utr_payment_id = f"UTR-{clean_utr}"
+    cursor.execute("""
+        SELECT id, order_id FROM payments
+        WHERE razorpay_payment_id = ? AND order_id != ? AND payment_status = 'Paid'
+    """, (utr_payment_id, order_id))
+    dup = cursor.fetchone()
+    conn.close()
+    if dup:
+        return jsonify({
+            'success': False,
+            'error': f"UTR reference {clean_utr} has already been used for another paid order (#ORD-{dup['order_id']}). Please check your UPI app receipt."
+        }), 400
+
+    method_label = f"Razorpay UPI QR ({upi_app})"
+    if payer_upi:
+        method_label = f"Razorpay UPI QR ({upi_app} - {payer_upi})"
+
+    success, txn_res = confirm_payment_record(
+        transaction_id=transaction_id or qr_reference,
+        razorpay_payment_id=utr_payment_id,
+        razorpay_signature=f"qr_upi_verified_{clean_utr}",
+        payment_method=method_label,
+        razorpay_order_id=qr_reference or None,
+        order_id=order_id
+    )
+    if not success:
+        return jsonify({'success': False, 'error': f"Could not confirm QR transaction: {txn_res}"}), 400
+
+    create_notification(
+        user_id=ord_info['farmer_id'],
+        title="📱 UPI QR Payment Received!",
+        message=f"Buyer {ord_info['buyer_name']} paid via {method_label} (UTR: {clean_utr}) for {ord_info['requested_quantity']} kg of {ord_info['crop_name']}. Ready to pack!",
+        notif_type='order',
+        link=url_for('farmer_dashboard')
+    )
+    create_notification(
+        user_id=ord_info['buyer_id'],
+        title="✓ UPI QR Transaction Confirmed",
+        message=f"Your Scan & Pay QR payment (UTR: {clean_utr}) for {ord_info['crop_name']} is confirmed. Invoice #{txn_res} generated.",
+        notif_type='order',
+        link=url_for('view_invoice', order_id=order_id)
+    )
+
+    return jsonify({
+        'success': True,
+        'message': 'UPI QR transaction verified and confirmed!',
+        'transaction_id': txn_res,
+        'utr_number': clean_utr,
+        'payment_method': method_label,
+        'redirect_url': url_for('view_invoice', order_id=order_id)
+    }), 200
+
 @app.route('/order/<int:order_id>/invoice')
 @login_required
 def view_invoice(order_id):

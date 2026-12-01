@@ -81,13 +81,13 @@
       </div>
       {% if payment['razorpay_payment_id'] %}
       <div>
-        <span style="color: #64748b; font-size: 0.75rem; text-transform: uppercase; font-weight: 700; display: block;">Razorpay Payment ID:</span>
+        <span style="color: #64748b; font-size: 0.75rem; text-transform: uppercase; font-weight: 700; display: block;">{{ 'UPI UTR Reference:' if payment['razorpay_payment_id'].startswith('UTR-') else 'Razorpay Payment ID:' }}</span>
         <strong style="color: #0f172a; font-family: monospace; font-size: 0.85rem;">{{ payment['razorpay_payment_id'] }}</strong>
       </div>
       {% endif %}
       {% if payment['razorpay_order_id'] %}
       <div>
-        <span style="color: #64748b; font-size: 0.75rem; text-transform: uppercase; font-weight: 700; display: block;">Razorpay Order ID:</span>
+        <span style="color: #64748b; font-size: 0.75rem; text-transform: uppercase; font-weight: 700; display: block;">{{ 'QR Session Reference:' if payment['razorpay_order_id'].startswith('QR-') else 'Razorpay Order ID:' }}</span>
         <strong style="color: #475569; font-family: monospace; font-size: 0.85rem;">{{ payment['razorpay_order_id'] }}</strong>
       </div>
       {% endif %}

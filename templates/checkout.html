@@ -161,16 +161,39 @@
 
         <div style="display: flex; flex-direction: column; gap: 0.75rem;">
 
-          <!-- Method 1: Razorpay Online (UPI, Cards, Net Banking, Wallets) -->
-          <label id="payCardOnline"
+          <!-- Method 1: Scan & Pay Razorpay UPI QR Code -->
+          <label id="payCardQr"
             style="display: flex; align-items: flex-start; gap: 0.75rem; padding: 1rem; border: 2px solid var(--primary); border-radius: var(--radius-md); background: #f0fdf4; cursor: pointer; transition: all 0.2s;">
-            <input type="radio" name="paymentMethod" value="Online" checked id="payOnlineRadio"
+            <input type="radio" name="paymentMethod" value="QR" checked id="payQrRadio"
               onchange="updatePaymentMethodUI()" style="margin-top: 0.25rem;">
             <div style="flex: 1;">
               <div
                 style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.4rem;">
-                <span style="font-weight: 800; color: #166534; font-size: 1rem;">Razorpay Online Payment Gateway</span>
-                <span class="badge-available" style="font-size: 0.75rem;">Recommended &bull; Instant</span>
+                <span style="font-weight: 800; color: #166534; font-size: 1rem;">📱 Scan & Pay — Razorpay UPI QR Code</span>
+                <span class="badge-available" style="font-size: 0.75rem;">Recommended &bull; Zero Fees</span>
+              </div>
+              <div style="font-size: 0.825rem; color: #15803d; margin: 0.25rem 0;">
+                Scan the official <strong>FarmFresh Rescue BHIM UPI QR</strong> using <strong>GPay, PhonePe, Paytm, or BHIM</strong> and enter your UTR reference for instant invoice confirmation.
+              </div>
+              <div style="display: flex; gap: 0.45rem; flex-wrap: wrap; margin-top: 0.55rem; align-items: center;">
+                <span style="background: white; border: 1px solid #bbf7d0; padding: 0.2rem 0.55rem; border-radius: 6px; font-size: 0.75rem; font-weight: 700; color: #166534;">⚡ GPay</span>
+                <span style="background: white; border: 1px solid #bbf7d0; padding: 0.2rem 0.55rem; border-radius: 6px; font-size: 0.75rem; font-weight: 700; color: #166534;">💜 PhonePe</span>
+                <span style="background: white; border: 1px solid #bbf7d0; padding: 0.2rem 0.55rem; border-radius: 6px; font-size: 0.75rem; font-weight: 700; color: #166534;">💙 Paytm</span>
+                <span style="background: white; border: 1px solid #bbf7d0; padding: 0.2rem 0.55rem; border-radius: 6px; font-size: 0.75rem; font-weight: 700; color: #166534;">🇮🇳 BHIM UPI</span>
+              </div>
+            </div>
+          </label>
+
+          <!-- Method 2: Razorpay Online (UPI, Cards, Net Banking, Wallets) -->
+          <label id="payCardOnline"
+            style="display: flex; align-items: flex-start; gap: 0.75rem; padding: 1rem; border: 2px solid #e2e8f0; border-radius: var(--radius-md); background: #ffffff; cursor: pointer; transition: all 0.2s;">
+            <input type="radio" name="paymentMethod" value="Online" id="payOnlineRadio"
+              onchange="updatePaymentMethodUI()" style="margin-top: 0.25rem;">
+            <div style="flex: 1;">
+              <div
+                style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.4rem;">
+                <span style="font-weight: 800; color: #0f172a; font-size: 1rem;">💳 Razorpay Online Payment Gateway</span>
+                <span style="background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; padding: 0.15rem 0.5rem; border-radius: 20px; font-size: 0.72rem; font-weight: 700;">Cards &bull; NetBanking &bull; UPI</span>
               </div>
               <div style="font-size: 0.825rem; color: #15803d; margin: 0.25rem 0;">
                 Pay securely via <strong>UPI (Google Pay, PhonePe, Paytm, BHIM)</strong>, Credit & Debit Cards (Visa,
@@ -272,7 +295,7 @@
           <button type="button" class="btn btn-primary btn-lg" id="btnTriggerPayment"
             style="width: 100%; font-size: 1.05rem; padding: 0.9rem; font-weight: 800;"
             onclick="handleCheckoutSubmission()">
-            🔒 <span id="btnPayLabel">{{ _t('pay_now') }} with Razorpay</span> (₹<span id="btnPayAmount">{{
+            📱 <span id="btnPayLabel">Scan QR Code & Pay</span> (₹<span id="btnPayAmount">{{
               "%.2f"|format(total_amount) }}</span>)
           </button>
 
@@ -291,6 +314,145 @@
     </div>
   </div>
 </div>
+
+<!-- Interactive Scan & Pay Razorpay UPI QR Code Transaction Modal -->
+<div id="razorpayQrModal"
+  style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.82); z-index: 99999; align-items: center; justify-content: center; padding: 1rem; backdrop-filter: blur(5px); overflow-y: auto;">
+  <div style="background: #ffffff; border-radius: 18px; max-width: 780px; width: 100%; overflow: hidden; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.35); margin: auto;">
+    <!-- Modal Header -->
+    <div style="background: linear-gradient(135deg, #072654 0%, #1d4ed8 55%, #15803d 100%); padding: 1.15rem 1.5rem; color: white; display: flex; justify-content: space-between; align-items: center; gap: 1rem;">
+      <div style="display: flex; align-items: center; gap: 0.75rem;">
+        <span style="font-size: 1.65rem; background: rgba(255,255,255,0.16); width: 42px; height: 42px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center;">📱</span>
+        <div>
+          <div style="font-weight: 800; font-size: 1.1rem; letter-spacing: -0.2px;">Scan & Pay via Razorpay UPI QR</div>
+          <div style="font-size: 0.76rem; color: #bfdbfe; font-weight: 600;">
+            FarmFresh Rescue &bull; Order #{{ order['id'] }} &bull; Ref: <span id="qrRefCode" style="font-family: monospace;">-</span>
+          </div>
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 0.75rem;">
+        <span id="qrTimerBadge" style="background: rgba(255,255,255,0.18); border: 1px solid rgba(255,255,255,0.3); color: #fef08a; font-weight: 800; font-size: 0.82rem; padding: 0.25rem 0.65rem; border-radius: 20px; font-family: monospace;">⏱ 05:00</span>
+        <button type="button" onclick="closeQrPaymentModal()" style="background: rgba(255,255,255,0.15); border: none; color: white; width: 32px; height: 32px; border-radius: 8px; font-size: 1.35rem; cursor: pointer; line-height: 1;">&times;</button>
+      </div>
+    </div>
+
+    <!-- Modal Body: Split QR Standee & UTR Verification Form -->
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 1.5rem; padding: 1.5rem; align-items: center;">
+      <!-- Left: Official Branded Razorpay UPI QR Standee -->
+      <div style="text-align: center; background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 14px; padding: 1rem;">
+        <div style="display: inline-flex; align-items: center; gap: 0.4rem; background: #dcfce7; color: #166534; font-weight: 800; font-size: 0.82rem; padding: 0.3rem 0.85rem; border-radius: 20px; margin-bottom: 0.75rem;">
+          Pay Exactly: <span style="font-size: 1.05rem;">₹<span id="qrPayAmountDisplay">0.00</span></span>
+        </div>
+
+        <div style="position: relative; display: inline-block; max-width: 240px; width: 100%; border-radius: 14px; overflow: hidden; box-shadow: 0 10px 25px rgba(7, 38, 84, 0.16); border: 2px solid #cbd5e1; background: #fff;">
+          <img id="qrCodeStandeeImg" src="{{ url_for('static', filename='images/farmfresh_razorpay_qr.png') }}" alt="Powered by Razorpay BHIM UPI QR - FarmFresh Rescue" style="width: 100%; height: auto; display: block;">
+          <div class="qr-scan-line"></div>
+        </div>
+
+        <div style="font-size: 0.75rem; color: #475569; margin-top: 0.75rem; font-weight: 600;">
+          Open <strong>GPay, PhonePe, Paytm, or BHIM</strong> &rarr; Scan QR &rarr; Pay <strong>₹<span id="qrPayAmountSub">0.00</span></strong>
+        </div>
+      </div>
+
+      <!-- Right: Confirm QR Transaction Form -->
+      <div>
+        <div style="font-size: 0.75rem; font-weight: 800; color: #166534; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 0.35rem;">
+          Step 2: Confirm Your QR Payment
+        </div>
+        <h3 style="font-size: 1.15rem; font-weight: 800; color: #0f172a; margin: 0 0 0.75rem 0;">
+          Enter UPI Transaction Reference (UTR)
+        </h3>
+
+        <!-- Inline Modal Error Banner -->
+        <div id="qrModalErrorBox" style="display: none; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 0.65rem 0.85rem; border-radius: 8px; font-size: 0.82rem; font-weight: 600; margin-bottom: 0.9rem;"></div>
+
+        <!-- UPI App Picker Pills -->
+        <div style="margin-bottom: 1rem;">
+          <label style="display: block; font-size: 0.78rem; font-weight: 700; color: #334155; margin-bottom: 0.4rem;">Which UPI App did you use?</label>
+          <div style="display: flex; flex-wrap: wrap; gap: 0.4rem;" id="qrUpiAppPills">
+            <label class="qr-app-pill active" onclick="selectQrUpiApp(this, 'Google Pay')">
+              <input type="radio" name="qrUpiApp" value="Google Pay" checked style="display: none;"> GPay
+            </label>
+            <label class="qr-app-pill" onclick="selectQrUpiApp(this, 'PhonePe')">
+              <input type="radio" name="qrUpiApp" value="PhonePe" style="display: none;"> PhonePe
+            </label>
+            <label class="qr-app-pill" onclick="selectQrUpiApp(this, 'Paytm')">
+              <input type="radio" name="qrUpiApp" value="Paytm" style="display: none;"> Paytm
+            </label>
+            <label class="qr-app-pill" onclick="selectQrUpiApp(this, 'BHIM UPI')">
+              <input type="radio" name="qrUpiApp" value="BHIM UPI" style="display: none;"> BHIM
+            </label>
+            <label class="qr-app-pill" onclick="selectQrUpiApp(this, 'Other UPI')">
+              <input type="radio" name="qrUpiApp" value="Other UPI" style="display: none;"> Other
+            </label>
+          </div>
+        </div>
+
+        <!-- UTR Input -->
+        <div style="margin-bottom: 0.9rem;">
+          <label for="qrUtrInput" style="display: block; font-size: 0.8rem; font-weight: 700; color: #0f172a; margin-bottom: 0.3rem;">
+            12-Digit UPI UTR / Reference No. *
+          </label>
+          <input type="text" id="qrUtrInput" class="form-control" maxlength="30" placeholder="e.g. 433512345678" style="font-family: monospace; font-size: 0.95rem; font-weight: 700; letter-spacing: 0.5px;">
+          <div style="font-size: 0.72rem; color: #64748b; margin-top: 0.25rem;">
+            Found in your UPI app receipt as "UPI Transaction ID" or "UTR / Ref No."
+          </div>
+        </div>
+
+        <!-- Optional Payer UPI ID -->
+        <div style="margin-bottom: 1.15rem;">
+          <label for="qrPayerUpiInput" style="display: block; font-size: 0.78rem; font-weight: 700; color: #334155; margin-bottom: 0.3rem;">
+            Your UPI ID (Optional)
+          </label>
+          <input type="text" id="qrPayerUpiInput" class="form-control" placeholder="e.g. yourname@okaxis or test@razorpay" style="font-size: 0.85rem;">
+        </div>
+
+        <button type="button" id="btnConfirmQrPayment" onclick="submitQrTransactionConfirmation()" class="btn btn-primary btn-lg" style="width: 100%; background: #16a34a; border: none; font-weight: 800; padding: 0.85rem; font-size: 0.98rem;">
+          ✓ Verify & Complete QR Transaction
+        </button>
+
+        <button type="button" onclick="closeQrPaymentModal()" class="btn btn-secondary" style="width: 100%; margin-top: 0.55rem; font-size: 0.88rem;">
+          Cancel & Choose Another Method
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+.qr-app-pill {
+  padding: 0.35rem 0.75rem;
+  border-radius: 20px;
+  border: 1.5px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  user-select: none;
+}
+.qr-app-pill.active {
+  border-color: #16a34a;
+  background: #dcfce7;
+  color: #166534;
+}
+.qr-scan-line {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, #22c55e, transparent);
+  box-shadow: 0 0 10px #22c55e;
+  top: 32%;
+  animation: qrScanMove 2.4s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes qrScanMove {
+  0%, 100% { top: 30%; opacity: 0.85; }
+  50% { top: 68%; opacity: 1; }
+}
+</style>
 
 <!-- Processing Modal Overlay -->
 <div id="paymentLoadingOverlay"
@@ -484,22 +646,151 @@
     refreshTotalsUI();
   }
 
+  let activeQrData = null;
+  let activeQrApp = 'Google Pay';
+  let qrTimerHandle = null;
+
+  function selectQrUpiApp(labelEl, appName) {
+    activeQrApp = appName;
+    document.querySelectorAll('#qrUpiAppPills .qr-app-pill').forEach(el => el.classList.remove('active'));
+    if (labelEl) labelEl.classList.add('active');
+  }
+
+  function showQrModalError(msg) {
+    const box = document.getElementById('qrModalErrorBox');
+    if (box) {
+      box.textContent = msg;
+      box.style.display = 'block';
+    }
+  }
+
+  function hideQrModalError() {
+    const box = document.getElementById('qrModalErrorBox');
+    if (box) box.style.display = 'none';
+  }
+
+  function startQrCountdown(seconds) {
+    if (qrTimerHandle) clearInterval(qrTimerHandle);
+    let remaining = seconds || 300;
+    const badge = document.getElementById('qrTimerBadge');
+    const render = () => {
+      const m = String(Math.floor(remaining / 60)).padStart(2, '0');
+      const s = String(remaining % 60).padStart(2, '0');
+      if (badge) badge.textContent = '⏱ ' + m + ':' + s;
+    };
+    render();
+    qrTimerHandle = setInterval(() => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        clearInterval(qrTimerHandle);
+        if (badge) badge.textContent = '⏱ 00:00';
+        showQrModalError('QR session expired. Close and click "Scan QR Code & Pay" again to refresh.');
+      } else {
+        render();
+      }
+    }, 1000);
+  }
+
+  function openQrPaymentModal(qrData) {
+    activeQrData = qrData;
+    hideQrModalError();
+    document.getElementById('qrPayAmountDisplay').textContent = parseFloat(qrData.amount || currentTotal).toFixed(2);
+    document.getElementById('qrPayAmountSub').textContent = parseFloat(qrData.amount || currentTotal).toFixed(2);
+    document.getElementById('qrRefCode').textContent = qrData.qr_reference || qrData.transaction_id || '-';
+    if (qrData.qr_image_url) {
+      document.getElementById('qrCodeStandeeImg').src = qrData.qr_image_url;
+    }
+    document.getElementById('qrUtrInput').value = '';
+    document.getElementById('razorpayQrModal').style.display = 'flex';
+    startQrCountdown(qrData.expires_in_seconds || 300);
+    setTimeout(() => { document.getElementById('qrUtrInput').focus(); }, 150);
+  }
+
+  function closeQrPaymentModal() {
+    if (qrTimerHandle) clearInterval(qrTimerHandle);
+    document.getElementById('razorpayQrModal').style.display = 'none';
+    isProcessing = false;
+  }
+
+  async function submitQrTransactionConfirmation() {
+    if (!activeQrData) return;
+    hideQrModalError();
+    const utrVal = (document.getElementById('qrUtrInput').value || '').trim();
+    const payerUpi = (document.getElementById('qrPayerUpiInput').value || '').trim();
+    const cleanUtr = utrVal.replace(/[^A-Za-z0-9]/g, '');
+    if (cleanUtr.length < 6) {
+      showQrModalError('Please enter a valid UPI UTR / Transaction Reference Number (at least 6 digits/characters from your UPI app receipt).');
+      document.getElementById('qrUtrInput').focus();
+      return;
+    }
+
+    const btn = document.getElementById('btnConfirmQrPayment');
+    btn.disabled = true;
+    btn.textContent = '⏳ Verifying QR Transaction...';
+    showLoading("Confirming UPI QR Payment", "Recording UTR #" + cleanUtr + " and generating official invoice...");
+
+    try {
+      const res = await fetch('/api/payment/qr/confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          order_id: ORDER_ID,
+          transaction_id: activeQrData.transaction_id,
+          qr_reference: activeQrData.qr_reference,
+          utr_number: cleanUtr,
+          upi_app: activeQrApp,
+          payer_upi_id: payerUpi
+        })
+      });
+      const data = await res.json();
+      if (data.success && data.redirect_url) {
+        if (qrTimerHandle) clearInterval(qrTimerHandle);
+        window.location.href = data.redirect_url;
+      } else {
+        hideLoading();
+        btn.disabled = false;
+        btn.textContent = '✓ Verify & Complete QR Transaction';
+        showQrModalError(data.error || 'Could not confirm QR payment. Please verify your UTR number.');
+      }
+    } catch (err) {
+      hideLoading();
+      btn.disabled = false;
+      btn.textContent = '✓ Verify & Complete QR Transaction';
+      showQrModalError('Network error confirming QR transaction. Please try again.');
+    }
+  }
+
   function updatePaymentMethodUI() {
     const method = document.querySelector('input[name="paymentMethod"]:checked').value;
+    const qrCard = document.getElementById('payCardQr');
     const onlineCard = document.getElementById('payCardOnline');
     const codCard = document.getElementById('payCardCod');
     const labelEl = document.getElementById('btnPayLabel');
-    if (method === 'Online') {
-      onlineCard.style.borderColor = 'var(--primary)';
-      onlineCard.style.background = '#f0fdf4';
-      codCard.style.borderColor = '#e2e8f0';
-      codCard.style.background = '#ffffff';
+
+    [qrCard, onlineCard, codCard].forEach(c => {
+      if (c) {
+        c.style.borderColor = '#e2e8f0';
+        c.style.background = '#ffffff';
+      }
+    });
+
+    if (method === 'QR') {
+      if (qrCard) {
+        qrCard.style.borderColor = 'var(--primary)';
+        qrCard.style.background = '#f0fdf4';
+      }
+      labelEl.textContent = "Scan QR Code & Pay";
+    } else if (method === 'Online') {
+      if (onlineCard) {
+        onlineCard.style.borderColor = 'var(--primary)';
+        onlineCard.style.background = '#f0fdf4';
+      }
       labelEl.textContent = "{{ _t('pay_now') }} with Razorpay";
     } else {
-      onlineCard.style.borderColor = '#e2e8f0';
-      onlineCard.style.background = '#ffffff';
-      codCard.style.borderColor = 'var(--primary)';
-      codCard.style.background = '#f0fdf4';
+      if (codCard) {
+        codCard.style.borderColor = 'var(--primary)';
+        codCard.style.background = '#f0fdf4';
+      }
       labelEl.textContent = "Place COD Order";
     }
   }
@@ -619,6 +910,39 @@
     if (currentDeliveryMode === 'delivery' && !deliveryAddress) {
       showCheckoutAlert("Delivery Address Required", "Please enter your receiving delivery address for Agri-Logistics transport.", "warning");
       document.getElementById('deliveryAddressInput').focus();
+      return;
+    }
+
+    if (paymentMethod === 'QR') {
+      isProcessing = true;
+      showLoading("Generating UPI QR Code", "Preparing your Razorpay BHIM UPI Scan & Pay session...");
+      try {
+        const res = await fetch('/api/payment/qr/initiate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            order_id: ORDER_ID,
+            quantity: currentQty,
+            delivery_mode: currentDeliveryMode,
+            delivery_charges: deliveryFee,
+            delivery_address: deliveryAddress
+          })
+        });
+        const qrData = await res.json();
+        hideLoading();
+        if (qrData.success) {
+          openQrPaymentModal(qrData);
+        } else {
+          if (qrData.redirect_url) {
+            window.location.href = qrData.redirect_url;
+            return;
+          }
+          showCheckoutAlert("QR Payment Initialization Failed", qrData.error || "Could not prepare QR payment session.");
+        }
+      } catch (err) {
+        hideLoading();
+        showCheckoutAlert("Network Error", "Could not initialize UPI QR payment. Please check your connection and retry.");
+      }
       return;
     }
 
