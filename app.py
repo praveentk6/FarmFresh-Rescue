@@ -4381,21 +4381,37 @@ def admin_send_email_broadcast():
     audience = request.form.get('target_audience', 'both').strip().lower()
     subject = request.form.get('subject', '').strip()
     html_content = request.form.get('html_content', '').strip()
+    plain_message = request.form.get('plain_message', '').strip()
+    email_theme = request.form.get('email_theme', 'auto').strip().lower()
+    headline = request.form.get('headline', '').strip()
+    cta_text = request.form.get('cta_text', '').strip()
+    cta_url = request.form.get('cta_url', '').strip()
     single_email = request.form.get('single_email', '').strip()
     is_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest' or request.form.get('is_ajax') == '1'
-    
-    if not subject or not html_content:
+
+    if not subject or (not html_content and not plain_message):
         if is_ajax:
-            return jsonify({'success': False, 'message': 'Subject and email message content are required.'}), 400
-        flash("Subject and email message content are required.", "danger")
+            return jsonify({'success': False, 'message': 'Subject and message content are required.'}), 400
+        flash("Subject and message content are required.", "danger")
         return redirect(url_for('admin_dashboard') + '#smtp')
-        
+
+    if audience == 'single' and (not single_email or '@' not in single_email):
+        if is_ajax:
+            return jsonify({'success': False, 'message': 'Please enter or pick a valid recipient email address.'}), 400
+        flash("Please enter or pick a valid recipient email address.", "danger")
+        return redirect(url_for('admin_dashboard') + '#smtp')
+
     res = email_service.send_broadcast_communication(
         target_audience=audience,
         subject=subject,
         html_content=html_content,
         single_email=single_email,
-        base_url=request.host_url
+        base_url=request.host_url,
+        plain_message=plain_message,
+        email_theme=email_theme,
+        headline=headline,
+        cta_text=cta_text,
+        cta_url=cta_url
     )
     ok = res[0]
     msg = res[1]
@@ -4418,8 +4434,27 @@ def admin_send_email_broadcast():
         flash(f"📢 {msg}", "success")
     else:
         flash(f"⚠️ Broadcast dispatch failed: {msg}", "danger")
-        
+
     return redirect(url_for('admin_dashboard') + '#smtp')
+
+@app.route('/api/admin/email-preview', methods=['POST'])
+@login_required
+@admin_required
+def api_admin_email_preview():
+    """Return live attractive HTML preview of custom admin message for Buyer / Seller."""
+    data = request.get_json(silent=True) or {}
+    html_out = email_service.build_attractive_custom_email_html(
+        message_text=data.get('plain_message', ''),
+        subject=data.get('subject', 'FarmFresh Rescue Update'),
+        headline=data.get('headline', ''),
+        recipient_name=data.get('recipient_name', 'Valued Buyer / Seller'),
+        recipient_role=data.get('recipient_role', 'both'),
+        theme=data.get('email_theme', 'auto'),
+        cta_text=data.get('cta_text', ''),
+        cta_url=data.get('cta_url', ''),
+        base_url=request.host_url
+    )
+    return jsonify({'success': True, 'html': html_out}), 200
 
 @app.route('/admin/emails/preview/<int:email_id>')
 @login_required

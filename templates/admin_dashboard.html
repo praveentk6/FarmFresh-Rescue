@@ -1809,26 +1809,33 @@
 
         <div style="padding: 1.5rem;">
           
-          <!-- One-Click Template Loader Bar -->
-          <div style="margin-bottom: 1.5rem; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 1rem;">
-            <div style="font-size: 0.825rem; font-weight: 700; color: #166534; margin-bottom: 0.6rem;">
-              ⚡ Select Default Communication Template:
+          <!-- One-Click Template & Custom Composer Loader Bar -->
+          <div style="margin-bottom: 1.5rem; background: linear-gradient(135deg, #f0fdf4, #eff6ff); border: 1px solid #bbf7d0; border-radius: 12px; padding: 1rem 1.15rem;">
+            <div style="font-size: 0.825rem; font-weight: 800; color: #166534; margin-bottom: 0.65rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+              <span>⚡ Quick-Start Message Presets or Write Any Custom Message:</span>
+              <span style="font-size: 0.72rem; font-weight: 700; color: #0369a1; background: #e0f2fe; padding: 0.15rem 0.55rem; border-radius: 999px;">✨ Auto-styled Attractive Buyer/Seller Email UI</span>
             </div>
-            <div style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
-              <button type="button" class="btn btn-sm btn-outline-success email-template-btn" id="btnTmplWeather"
-                      data-target="farmer"
-                      data-subject="⛈️ [Weather Warning & Harvest Advisory] Heavy Rains Predicted in Tamil Nadu Districts">
-                ⛈️ Template 1: Weather & Crop Rescue (Farmers)
+            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+              <button type="button" class="btn btn-sm btn-primary email-template-btn" id="btnTmplCustom" style="font-weight: 700;">
+                ✍️ Write Custom Message
               </button>
-              <button type="button" class="btn btn-sm btn-outline-primary email-template-btn" id="btnTmplHarvest"
-                      data-target="buyer"
-                      data-subject="🛒 [Fresh Harvest Alert] New Direct Farm Batches Available in Your District">
-                🥕 Template 2: Fresh Direct Harvest (Buyers)
+              <button type="button" class="btn btn-sm btn-outline-primary email-template-btn" id="btnTmplNewUser">
+                👋 New User / Buyer
               </button>
-              <button type="button" class="btn btn-sm btn-outline-dark email-template-btn" id="btnTmplMarket"
-                      data-target="both"
-                      data-subject="🌾 [FarmFresh Platform Update] Statewide Mandi Rates & Zero-Waste Trading Advisory">
-                🌾 Template 3: Market Advisory & Trends (Both)
+              <button type="button" class="btn btn-sm btn-outline-success email-template-btn" id="btnTmplNewSeller">
+                👨‍🌾 New Seller / Farmer
+              </button>
+              <button type="button" class="btn btn-sm btn-outline-warning email-template-btn" id="btnTmplHarvest" style="color: #b45309; border-color: #f59e0b;">
+                🛒 Buy Products / Fresh Harvest
+              </button>
+              <button type="button" class="btn btn-sm btn-outline-success email-template-btn" id="btnTmplSaleGuide">
+                🌾 Sale Products Guide
+              </button>
+              <button type="button" class="btn btn-sm btn-outline-secondary email-template-btn" id="btnTmplWeather">
+                ⛈️ Weather Rescue
+              </button>
+              <button type="button" class="btn btn-sm btn-outline-dark email-template-btn" id="btnTmplMarket">
+                📢 Market Advisory
               </button>
             </div>
           </div>
@@ -1839,65 +1846,133 @@
             <!-- Target Audience Selector -->
             <div style="margin-bottom: 1.25rem;">
               <label style="display: block; font-weight: 700; font-size: 0.85rem; margin-bottom: 0.5rem; color: #0f172a;">
-                Target Audience *
+                Target Recipient(s) *
               </label>
-              <div style="display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; background: #f8fafc; padding: 0.85rem 1.1rem; border-radius: 8px; border: 1px solid #e2e8f0;">
-                <label style="display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; font-weight: 600; cursor: pointer;">
-                  <input type="radio" name="target_audience" value="farmer" id="audFarmer">
-                  <span>🌾 Farmers Only ({{ total_farmers }} recipients)</span>
+              <div style="display: flex; gap: 0.9rem; flex-wrap: wrap; align-items: center; background: #f8fafc; padding: 0.85rem 1.1rem; border-radius: 10px; border: 1px solid #e2e8f0;">
+                <label style="display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.88rem; font-weight: 600; cursor: pointer;">
+                  <input type="radio" name="target_audience" value="single" id="audSingle" checked>
+                  <span>✉️ Specific User Email ID</span>
                 </label>
-                <label style="display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; font-weight: 600; cursor: pointer;">
+                <label style="display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.88rem; font-weight: 600; cursor: pointer;">
                   <input type="radio" name="target_audience" value="buyer" id="audBuyer">
-                  <span>🛒 Buyers Only ({{ total_buyers }} recipients)</span>
+                  <span>🛒 All Buyers ({{ total_buyers }})</span>
                 </label>
-                <label style="display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; font-weight: 600; cursor: pointer;">
-                  <input type="radio" name="target_audience" value="both" id="audBoth" checked>
-                  <span>🌐 Both Farmers & Buyers ({{ total_users }} recipients)</span>
+                <label style="display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.88rem; font-weight: 600; cursor: pointer;">
+                  <input type="radio" name="target_audience" value="farmer" id="audFarmer">
+                  <span>🌾 All Sellers / Farmers ({{ total_farmers }})</span>
                 </label>
-                <label style="display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; font-weight: 600; cursor: pointer;">
-                  <input type="radio" name="target_audience" value="single" id="audSingle">
-                  <span>👤 Single Test Email</span>
+                <label style="display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.88rem; font-weight: 600; cursor: pointer;">
+                  <input type="radio" name="target_audience" value="both" id="audBoth">
+                  <span>🌐 Both Buyers &amp; Sellers ({{ total_users }})</span>
                 </label>
               </div>
             </div>
 
-            <!-- Single Email Field (Hidden by default unless Single is picked) -->
-            <div id="singleEmailWrap" style="display: none; margin-bottom: 1.25rem;">
-              <label style="display: block; font-weight: 700; font-size: 0.85rem; margin-bottom: 0.35rem; color: #0f172a;">
-                Single Recipient Email Address
-              </label>
-              <input type="email" name="single_email" id="singleEmailInput" class="form-control" placeholder="e.g. test@gmail.com" value="{{ current_user['email'] }}">
+            <!-- Single Email Picker & Direct Input -->
+            <div id="singleEmailWrap" style="margin-bottom: 1.25rem; background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 10px; padding: 1rem;">
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.85rem;">
+                <div>
+                  <label style="display: block; font-weight: 700; font-size: 0.8rem; margin-bottom: 0.3rem; color: #0369a1;">
+                    Quick-Pick Registered Buyer or Seller
+                  </label>
+                  <select id="quickPickUserSelect" class="form-control" style="font-size: 0.85rem;" onchange="onQuickPickUserEmail(this)">
+                    <option value="">-- Choose a Buyer or Seller (or type any email) --</option>
+                    {% for u in users %}
+                      {% if u['email'] %}
+                        <option value="{{ u['email'] }}" data-role="{{ u['role'] }}" data-name="{{ u['name'] }}">
+                          [{{ 'SELLER' if u['role'] == 'farmer' else u['role']|upper }}] {{ u['name'] }} — {{ u['email'] }}
+                        </option>
+                      {% endif %}
+                    {% endfor %}
+                  </select>
+                </div>
+                <div>
+                  <label style="display: block; font-weight: 700; font-size: 0.8rem; margin-bottom: 0.3rem; color: #0369a1;">
+                    Recipient Email Address (Any Mail ID) *
+                  </label>
+                  <input type="email" name="single_email" id="singleEmailInput" class="form-control" placeholder="Type any buyer/seller email ID (e.g. user@gmail.com)" value="">
+                </div>
+              </div>
             </div>
 
-            <!-- Subject Line -->
+            <!-- Visual Email Design Controls -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem; margin-bottom: 1.1rem;">
+              <div>
+                <label style="display: block; font-weight: 700; font-size: 0.82rem; margin-bottom: 0.3rem; color: #0f172a;">
+                  Email Subject Line *
+                </label>
+                <input type="text" name="subject" id="broadcastSubject" class="form-control" placeholder="e.g. 🌾 Fresh Farm Offer Just for You!" required>
+              </div>
+              <div>
+                <label style="display: block; font-weight: 700; font-size: 0.82rem; margin-bottom: 0.3rem; color: #0f172a;">
+                  Banner Headline (Inside Email Card)
+                </label>
+                <input type="text" name="headline" id="broadcastHeadline" class="form-control" placeholder="e.g. Exclusive FarmFresh Harvest Update">
+              </div>
+              <div>
+                <label style="display: block; font-weight: 700; font-size: 0.82rem; margin-bottom: 0.3rem; color: #0f172a;">
+                  Attractive Email Theme
+                </label>
+                <select name="email_theme" id="broadcastTheme" class="form-control">
+                  <option value="auto">✨ Auto-Match Role (Buyer Blue / Seller Green)</option>
+                  <option value="buyer_blue">🛒 Buyer Fresh Theme (Ocean Blue &amp; Teal)</option>
+                  <option value="seller_green">👨‍🌾 Seller Harvest Theme (Forest Farm Green)</option>
+                  <option value="urgent_orange">⚡ Urgent Rescue Alert (Sunset Orange)</option>
+                  <option value="royal_indigo">📢 Official Platform Announcement (Royal Indigo)</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Plain-Text Custom Message Box (No HTML required!) -->
+            <div style="margin-bottom: 1rem;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem; flex-wrap: wrap; gap: 0.5rem;">
+                <label style="font-weight: 700; font-size: 0.85rem; color: #0f172a; margin: 0;">
+                  ✍️ Write Your Message (Auto-formatted into Beautiful Branded Email) *
+                </label>
+                <span style="font-size: 0.74rem; color: #64748b;">Tip: Start lines with <code>- </code> for styled bullet cards &bull; Use <code>{name}</code> for recipient name</span>
+              </div>
+              <textarea name="plain_message" id="broadcastPlainMessage" rows="5" class="form-control" style="font-size: 0.92rem; line-height: 1.55;" placeholder="Type any message for your Buyer or Seller here...&#10;&#10;- Highlight point 1 (e.g. 35% off fresh Krishnagiri Tomatoes today)&#10;- Highlight point 2 (e.g. Instant UPI QR & Razorpay checkout available)"></textarea>
+            </div>
+
+            <!-- Optional CTA Button Text & URL -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem; margin-bottom: 1rem;">
+              <div>
+                <label style="display: block; font-weight: 700; font-size: 0.78rem; margin-bottom: 0.25rem; color: #475569;">
+                  Email Button Label (Optional)
+                </label>
+                <input type="text" name="cta_text" id="broadcastCtaText" class="form-control" placeholder="e.g. 🛒 Browse Fresh Produce Now →">
+              </div>
+              <div>
+                <label style="display: block; font-weight: 700; font-size: 0.78rem; margin-bottom: 0.25rem; color: #475569;">
+                  Email Button Link URL (Optional)
+                </label>
+                <input type="text" name="cta_url" id="broadcastCtaUrl" class="form-control" placeholder="https://farmfresh-rescue.onrender.com/rescue-products">
+              </div>
+            </div>
+
+            <!-- Collapsible Advanced Raw HTML Override -->
             <div style="margin-bottom: 1.25rem;">
-              <label style="display: block; font-weight: 700; font-size: 0.85rem; margin-bottom: 0.35rem; color: #0f172a;">
-                Email Subject Line *
-              </label>
-              <input type="text" name="subject" id="broadcastSubject" class="form-control" placeholder="e.g. 🌾 Important FarmFresh Advisory" required>
-            </div>
-
-            <!-- Message Body HTML Textarea -->
-            <div style="margin-bottom: 1.25rem;">
-              <label style="display: block; font-weight: 700; font-size: 0.85rem; margin-bottom: 0.35rem; color: #0f172a;">
-                Responsive HTML Message Body *
-              </label>
-              <textarea name="html_content" id="broadcastHtmlContent" rows="8" class="form-control" style="font-family: monospace; font-size: 0.85rem;" placeholder="Enter or edit HTML email content..." required></textarea>
-            </div>
-
-            <!-- Live HTML Email Preview Accordion -->
-            <div style="margin-bottom: 1.5rem; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden;">
-              <div style="background: #f1f5f9; padding: 0.6rem 1rem; font-size: 0.8rem; font-weight: 700; color: #475569; display: flex; justify-content: space-between; align-items: center;">
-                <span>👁️ Live Email Message Preview:</span>
-                <span style="font-size: 0.72rem; color: #64748b;">Updates in real time</span>
-              </div>
-              <div id="liveEmailPreview" style="padding: 1.5rem; background: #f8fafc; min-height: 120px; overflow-x: auto;">
-                <div style="color: #94a3b8; font-style: italic; text-align: center;">Click one of the templates above or type HTML content to see the live rendering here.</div>
+              <button type="button" onclick="toggleRawHtmlComposer()" style="background: none; border: 1px dashed #cbd5e1; color: #475569; font-size: 0.78rem; font-weight: 700; padding: 0.35rem 0.75rem; border-radius: 6px; cursor: pointer;">
+                💻 <span id="rawHtmlToggleLabel">Show Advanced Raw HTML Editor (Optional)</span>
+              </button>
+              <div id="rawHtmlComposerWrap" style="display: none; margin-top: 0.65rem;">
+                <textarea name="html_content" id="broadcastHtmlContent" rows="6" class="form-control" style="font-family: monospace; font-size: 0.82rem;" placeholder="Leave empty to auto-generate attractive HTML from your message above, or paste custom HTML..."></textarea>
               </div>
             </div>
 
-            <button type="submit" id="btnBroadcastSubmit" class="btn btn-primary btn-lg" style="font-weight: 800; display: inline-flex; align-items: center; gap: 0.5rem;">
-              <span>🚀</span> <span id="btnBroadcastSubmitText">Dispatch Email Broadcast Now</span>
+            <!-- Live Attractive Email Client Preview -->
+            <div style="margin-bottom: 1.5rem; border: 1.5px solid #cbd5e1; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 16px rgba(15,23,42,0.05);">
+              <div style="background: #1e293b; padding: 0.65rem 1rem; font-size: 0.8rem; font-weight: 700; color: #f8fafc; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+                <span>👁️ Live Inbox Preview (What Buyer / Seller Will Receive)</span>
+                <span id="previewMetaSummary" style="font-size: 0.73rem; color: #94a3b8; font-weight: 600;">Updates in real time</span>
+              </div>
+              <div id="liveEmailPreview" style="padding: 1rem; background: #f1f5f9; min-height: 160px; overflow-x: auto;">
+                <div style="color: #64748b; font-style: italic; text-align: center; padding: 2rem;">Type any message above or click a preset button to preview your attractive branded email!</div>
+              </div>
+            </div>
+
+            <button type="submit" id="btnBroadcastSubmit" class="btn btn-primary btn-lg" style="font-weight: 800; display: inline-flex; align-items: center; gap: 0.5rem; background: linear-gradient(135deg, #16a34a, #15803d); border: none; padding: 0.8rem 1.75rem; border-radius: 10px;">
+              <span>🚀</span> <span id="btnBroadcastSubmitText">Send Attractive Email via SMTP Now</span>
             </button>
           </form>
 
@@ -2366,60 +2441,213 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   // --------------------------------------------------------------------------
-  // Targeted Email Templates & Live Preview Handlers
+  // Visual Attractive Email Studio, Presets & Real-Time Inbox Preview
   // --------------------------------------------------------------------------
-  const defaultTemplates = {"weather_farmer": {"subject": "\u26c8\ufe0f [Weather Warning & Harvest Advisory] Heavy Rains Predicted in Tamil Nadu Districts", "target": "farmer", "html": "<div style=\"font-family: 'Inter', -apple-system, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #fed7aa; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 15px rgba(0,0,0,0.05);\">\n  <div style=\"background: linear-gradient(135deg, #c2410c, #ea580c); padding: 24px; color: #ffffff; text-align: center;\">\n    <div style=\"font-size: 34px; margin-bottom: 6px;\">\u26c8\ufe0f</div>\n    <h2 style=\"margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.5px;\">Urgent Weather & Crop Protection Advisory</h2>\n    <div style=\"font-size: 13px; opacity: 0.9; margin-top: 4px;\">Tamil Nadu State Agro-Advisory Bulletin</div>\n  </div>\n  <div style=\"padding: 26px 24px; color: #1e293b; font-size: 15px; line-height: 1.6;\">\n    <p style=\"margin-top: 0;\"><strong>Vanakkam Farmer Partner,</strong></p>\n    <p>Regional Meteorological Advisories forecast unseasonal heavy rainfall and gusty winds across agricultural districts in Tamil Nadu over the next 48 to 72 hours.</p>\n    \n    <div style=\"background: #fff7ed; border-left: 4px solid #ea580c; padding: 14px 18px; border-radius: 6px; margin: 20px 0;\">\n      <strong style=\"color: #9a3412;\">Recommended Immediate Farm Actions:</strong>\n      <ul style=\"margin: 8px 0 0; padding-left: 20px; color: #7c2d12;\">\n        <li>Harvest mature vegetable, tomato, shallot, and fruit crops immediately to prevent waterlogging.</li>\n        <li>Clear all farm drainage channels to prevent stagnant water in root zones.</li>\n        <li>Move harvested produce bags to elevated, tarpaulin-covered dry shelters.</li>\n        <li>Post urgent rescue lots on FarmFresh Rescue to connect with ready bulk buyers at fair rates.</li>\n      </ul>\n    </div>\n\n    <div style=\"text-align: center; margin: 28px 0;\">\n      <a href=\"http://127.0.0.1:5000/add-listing\" style=\"background: #ea580c; color: #ffffff !important; text-decoration: none; padding: 13px 30px; border-radius: 8px; font-weight: 700; font-size: 15px; display: inline-block; box-shadow: 0 4px 12px rgba(234, 88, 12, 0.3);\">\n        \u2795 List Harvest for Urgent Rescue &rarr;\n      </a>\n    </div>\n\n    <p style=\"font-size: 13px; color: #64748b; margin-top: 24px; border-top: 1px solid #f1f5f9; padding-top: 16px;\">\n      FarmFresh Rescue Control Center &bull; Zero-Waste Agricultural Protection &bull; Tamil Nadu\n    </p>\n  </div>\n</div>"}, "harvest_buyer": {"subject": "\ud83d\uded2 [Fresh Harvest Alert] New Direct Farm Batches Available in Your District", "target": "buyer", "html": "<div style=\"font-family: 'Inter', -apple-system, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #bbf7d0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 15px rgba(0,0,0,0.05);\">\n  <div style=\"background: linear-gradient(135deg, #15803d, #16a34a); padding: 24px; color: #ffffff; text-align: center;\">\n    <div style=\"font-size: 34px; margin-bottom: 6px;\">\ud83e\udd55</div>\n    <h2 style=\"margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.5px;\">Fresh Direct Harvest Batches Available</h2>\n    <div style=\"font-size: 13px; opacity: 0.9; margin-top: 4px;\">Zero-Intermediary Wholesale Agricultural Procurement</div>\n  </div>\n  <div style=\"padding: 26px 24px; color: #1e293b; font-size: 15px; line-height: 1.6;\">\n    <p style=\"margin-top: 0;\"><strong>Dear Wholesale Buyer / Hotelier / Retail Partner,</strong></p>\n    <p>Tamil Nadu farmers have listed premium, freshly harvested crop lots on <strong>FarmFresh Rescue</strong>. Procure directly at source rates with guaranteed freshness.</p>\n    \n    <div style=\"background: #f0fdf4; border-left: 4px solid #16a34a; padding: 14px 18px; border-radius: 6px; margin: 20px 0;\">\n      <strong style=\"color: #166534;\">Today's Priority Harvest Categories:</strong>\n      <ul style=\"margin: 8px 0 0; padding-left: 20px; color: #14532d;\">\n        <li><strong>Country & Hybrid Tomatoes:</strong> Direct farm lots in Dindigul, Salem, and Krishnagiri.</li>\n        <li><strong>Small Onions (Chinna Vengayam):</strong> High-grade dry shallots from Tiruppur and Perambalur.</li>\n        <li><strong>Green Chillies & Capsicum:</strong> Freshly plucked morning harvest at mandi-matching rates.</li>\n        <li><strong>Orchard Fresh Fruits:</strong> Bananas, guavas, and papayas ready for immediate dispatch.</li>\n      </ul>\n    </div>\n\n    <div style=\"text-align: center; margin: 28px 0;\">\n      <a href=\"http://127.0.0.1:5000/browse\" style=\"background: #16a34a; color: #ffffff !important; text-decoration: none; padding: 13px 30px; border-radius: 8px; font-weight: 700; font-size: 15px; display: inline-block; box-shadow: 0 4px 12px rgba(22, 163, 74, 0.3);\">\n        \ud83d\udd0d Browse & Order Fresh Lots &rarr;\n      </a>\n    </div>\n\n    <p style=\"font-size: 13px; color: #64748b; margin-top: 24px; border-top: 1px solid #f1f5f9; padding-top: 16px;\">\n      FarmFresh Rescue Buyer Desk &bull; 100% Direct Farmer Trade &bull; Tamil Nadu\n    </p>\n  </div>\n</div>"}, "market_both": {"subject": "\ud83c\udf3e [FarmFresh Platform Update] Statewide Mandi Rates & Zero-Waste Trading Advisory", "target": "both", "html": "<div style=\"font-family: 'Inter', -apple-system, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #bfdbfe; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 15px rgba(0,0,0,0.05);\">\n  <div style=\"background: linear-gradient(135deg, #1e40af, #2563eb); padding: 24px; color: #ffffff; text-align: center;\">\n    <div style=\"font-size: 34px; margin-bottom: 6px;\">\ud83c\udf3e</div>\n    <h2 style=\"margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.5px;\">Statewide Agricultural Market Advisory</h2>\n    <div style=\"font-size: 13px; opacity: 0.9; margin-top: 4px;\">Tamil Nadu Direct Farm Trade & Policy Briefing</div>\n  </div>\n  <div style=\"padding: 26px 24px; color: #1e293b; font-size: 15px; line-height: 1.6;\">\n    <p style=\"margin-top: 0;\"><strong>Dear FarmFresh Platform Member,</strong></p>\n    <p>Here is your regular briefing on agricultural market trends, direct trade protections, and zero-waste logistics across Tamil Nadu.</p>\n    \n    <div style=\"background: #eff6ff; border-left: 4px solid #2563eb; padding: 14px 18px; border-radius: 6px; margin: 20px 0;\">\n      <strong style=\"color: #1e40af;\">Key Platform Updates & Trading Highlights:</strong>\n      <ul style=\"margin: 8px 0 0; padding-left: 20px; color: #1e3a8a;\">\n        <li><strong>In-Person Farm Meetings:</strong> Buyers can schedule direct on-farm quality inspections before purchase.</li>\n        <li><strong>Escrow Settlement Security:</strong> All digital payments are held in escrow and settled swiftly upon delivery sign-off.</li>\n        <li><strong>Zero Waste Impact:</strong> Thousands of kg of fresh produce successfully rescued this season across 38 districts.</li>\n        <li><strong>Fair Mandi Price Benchmarks:</strong> AI Price Engine updated with live Koyambedu & regional regulated market indices.</li>\n      </ul>\n    </div>\n\n    <div style=\"text-align: center; margin: 28px 0;\">\n      <a href=\"http://127.0.0.1:5000/\" style=\"background: #2563eb; color: #ffffff !important; text-decoration: none; padding: 13px 30px; border-radius: 8px; font-weight: 700; font-size: 15px; display: inline-block; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);\">\n        \ud83d\ude80 Visit FarmFresh Rescue Platform &rarr;\n      </a>\n    </div>\n\n    <p style=\"font-size: 13px; color: #64748b; margin-top: 24px; border-top: 1px solid #f1f5f9; padding-top: 16px;\">\n      FarmFresh Rescue &bull; Tamil Nadu Direct Agricultural Initiative &bull; Vanakkam\n    </p>\n  </div>\n</div>"}};
+  const visualPresets = {
+    custom: {
+      subject: '🌾 Personal Message from FarmFresh Rescue',
+      headline: 'A Special Update for You',
+      theme: 'auto',
+      target: 'single',
+      cta_text: '🚀 Visit FarmFresh Rescue →',
+      cta_url: 'https://farmfresh-rescue.onrender.com/',
+      plain: 'Hello {name},\n\nWe have an important update for your FarmFresh Rescue account.\n\n- Fresh harvests and direct trade opportunities are live right now.\n- Need help? Reply to this email or contact our support desk anytime.'
+    },
+    new_user: {
+      subject: '👋 Welcome to FarmFresh Rescue — Start Buying Fresh Farm Produce!',
+      headline: 'Welcome to FarmFresh Rescue!',
+      theme: 'buyer_blue',
+      target: 'buyer',
+      cta_text: '🛒 Start Buying Fresh Produce →',
+      cta_url: 'https://farmfresh-rescue.onrender.com/rescue-products',
+      plain: 'Thank you for joining FarmFresh Rescue! You can now buy farm-fresh vegetables, fruits, and urgent rescue batches directly from Tamil Nadu farmers at 20%–45% savings.\n\n- Browse 39+ Urgent Harvest Rescue deals with real farm photos.\n- Pay smoothly via Scan & Pay UPI QR, Razorpay, or Cash on Delivery.\n- Schedule direct farm visits and leave verified buyer reviews.'
+    },
+    new_seller: {
+      subject: '🌾 Welcome New Seller — List & Sell Your Farm Harvest Directly!',
+      headline: 'Vanakkam New Seller Partner!',
+      theme: 'seller_green',
+      target: 'farmer',
+      cta_text: '➕ Open Seller Dashboard & List Harvest →',
+      cta_url: 'https://farmfresh-rescue.onrender.com/farmer',
+      plain: 'Welcome to the FarmFresh Rescue Seller Community! Sell your fresh harvests and surplus produce directly to verified hotels, supermarkets, and nearby buyers with zero middlemen.\n\n- Complete Seller Verification in your dashboard to earn the Verified Farmer Badge.\n- List your produce under Produce Listings or Rescue Products for instant buyer visibility.\n- Receive instant payment confirmations via UPI QR, Razorpay, or Cash on Delivery.'
+    },
+    buy_deals: {
+      subject: '🔥 Fresh Farm Produce Ready to Buy — Save Up to 45% on Urgent Rescue!',
+      headline: 'Fresh Harvest Deals Ready to Buy!',
+      theme: 'urgent_orange',
+      target: 'buyer',
+      cta_text: '⚡ Buy Urgent Rescue Products Now →',
+      cta_url: 'https://farmfresh-rescue.onrender.com/listings?urgency=urgent_only',
+      plain: 'Freshly harvested Tamil Nadu farm produce is ready for immediate rescue at discounted farm-gate rates today!\n\n- Krishnagiri Tomatoes, Dindigul Small Onions, Ooty Carrots & Snowball Cauliflower.\n- Alphonso Mangoes, G9 Bananas, Pollachi Tender Coconuts & Kiran Watermelons.\n- Instant checkout via Scan & Pay UPI QR or Razorpay.'
+    },
+    sale_guide: {
+      subject: '🌾 Active Buyers Nearby — List Your Farm Products for Sale Today!',
+      headline: 'Sell Your Harvest Directly & Fast!',
+      theme: 'seller_green',
+      target: 'farmer',
+      cta_text: '➕ Post Products for Sale Now →',
+      cta_url: 'https://farmfresh-rescue.onrender.com/farmer/rescue-product/add',
+      plain: 'Active bulk buyers, restaurants, and wholesale retailers are searching for fresh vegetables, fruits, and grains across Tamil Nadu today.\n\n- Post your available stock in under 60 seconds with fair farm-gate pricing.\n- Prevent post-harvest spoilage by highlighting urgent lots in Rescue Market.\n- Get notified instantly via Email and Dashboard the moment a buyer places an order.'
+    },
+    weather_farmer: {
+      subject: '⛈️ Urgent Agro-Weather Advisory & Crop Rescue — FarmFresh Rescue',
+      headline: 'Urgent Weather & Crop Protection Advisory',
+      theme: 'urgent_orange',
+      target: 'farmer',
+      cta_text: '➕ List Harvest for Urgent Rescue →',
+      cta_url: 'https://farmfresh-rescue.onrender.com/farmer/add',
+      plain: 'Regional weather advisories indicate unseasonal rain across Tamil Nadu agricultural districts over the next 48 hours.\n\n- Harvest mature tomato, onion, vegetable, and fruit crops promptly.\n- Move produce to elevated dry shelters and clear field drainage channels.\n- Post urgent rescue lots on FarmFresh Rescue to connect with ready bulk buyers today.'
+    },
+    market_both: {
+      subject: '📢 FarmFresh Statewide Market Advisory & Zero-Waste Update',
+      headline: 'Statewide Agricultural Market Advisory',
+      theme: 'royal_indigo',
+      target: 'both',
+      cta_text: '🚀 Visit FarmFresh Rescue Platform →',
+      cta_url: 'https://farmfresh-rescue.onrender.com/',
+      plain: 'Here is your regular briefing on agricultural market prices, direct trade protections, and zero-waste farm rescue across Tamil Nadu.\n\n- Live Koyambedu & regional Mandi price benchmarks updated daily.\n- Verified sellers, direct farm meeting scheduling, and buyer review protection.\n- Instant Scan & Pay UPI QR, Razorpay Online, and Cash on Delivery checkout.'
+    }
+  };
 
   const broadcastSubjInput = document.getElementById('broadcastSubject');
+  const broadcastHeadlineInput = document.getElementById('broadcastHeadline');
+  const broadcastThemeSelect = document.getElementById('broadcastTheme');
+  const broadcastPlainArea = document.getElementById('broadcastPlainMessage');
+  const broadcastCtaTextInput = document.getElementById('broadcastCtaText');
+  const broadcastCtaUrlInput = document.getElementById('broadcastCtaUrl');
   const broadcastHtmlArea = document.getElementById('broadcastHtmlContent');
   const livePreview = document.getElementById('liveEmailPreview');
+  const previewMetaSummary = document.getElementById('previewMetaSummary');
   const singleWrap = document.getElementById('singleEmailWrap');
+  let previewDebounceTimer = null;
 
-  function updateLivePreview() {
-    if (livePreview && broadcastHtmlArea) {
-      const val = broadcastHtmlArea.value.trim();
-      if (val) {
-        livePreview.innerHTML = val;
-      } else {
-        livePreview.innerHTML = '<div style="color: #94a3b8; font-style: italic; text-align: center;">Click one of the templates above or type HTML content to see the live rendering here.</div>';
+  window.toggleRawHtmlComposer = function() {
+    const wrap = document.getElementById('rawHtmlComposerWrap');
+    const lbl = document.getElementById('rawHtmlToggleLabel');
+    if (!wrap) return;
+    const isHidden = wrap.style.display === 'none';
+    wrap.style.display = isHidden ? 'block' : 'none';
+    if (lbl) lbl.textContent = isHidden ? 'Hide Advanced Raw HTML Editor' : 'Show Advanced Raw HTML Editor (Optional)';
+  };
+
+  window.onQuickPickUserEmail = function(sel) {
+    const emailInput = document.getElementById('singleEmailInput');
+    if (emailInput && sel.value) {
+      emailInput.value = sel.value;
+    }
+    const audSingle = document.getElementById('audSingle');
+    if (audSingle) audSingle.checked = true;
+    toggleSingleWrap();
+    scheduleLivePreview();
+  };
+
+  function getSelectedPreviewRecipient() {
+    const aud = document.querySelector('input[name="target_audience"]:checked');
+    const audVal = aud ? aud.value : 'single';
+    if (audVal === 'farmer') return { name: 'Selvi Shanmugam', role: 'farmer', label: 'All Sellers / Farmers' };
+    if (audVal === 'buyer') return { name: 'Saravana Stores', role: 'buyer', label: 'All Buyers' };
+    if (audVal === 'both') return { name: 'FarmFresh Member', role: 'both', label: 'Both Buyers & Sellers' };
+    const pickSel = document.getElementById('quickPickUserSelect');
+    const emailVal = (document.getElementById('singleEmailInput')?.value || '').trim();
+    if (pickSel && pickSel.selectedIndex > 0) {
+      const opt = pickSel.options[pickSel.selectedIndex];
+      return {
+        name: opt.getAttribute('data-name') || 'Valued Member',
+        role: opt.getAttribute('data-role') || 'buyer',
+        label: emailVal || opt.value
+      };
+    }
+    return { name: emailVal ? emailVal.split('@')[0] : 'Valued Member', role: 'buyer', label: emailVal || 'Custom Email ID' };
+  }
+
+  async function updateLivePreview() {
+    if (!livePreview) return;
+    const rawHtml = (broadcastHtmlArea?.value || '').trim();
+    const rec = getSelectedPreviewRecipient();
+    const subj = (broadcastSubjInput?.value || '').trim() || 'FarmFresh Rescue Update';
+    if (previewMetaSummary) {
+      previewMetaSummary.textContent = `To: ${rec.label}  •  Subject: ${subj.slice(0, 48)}`;
+    }
+    if (rawHtml && (rawHtml.includes('<div') || rawHtml.includes('<table'))) {
+      livePreview.innerHTML = rawHtml.replace(/\{user_name\}|\{name\}/g, rec.name);
+      return;
+    }
+    const plainMsg = (broadcastPlainArea?.value || '').trim();
+    if (!plainMsg) {
+      livePreview.innerHTML = '<div style="color: #64748b; font-style: italic; text-align: center; padding: 2rem;">Type any message above or click a preset button to preview your attractive branded email!</div>';
+      return;
+    }
+    try {
+      const res = await fetch('/api/admin/email-preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          plain_message: plainMsg,
+          subject: subj,
+          headline: (broadcastHeadlineInput?.value || '').trim(),
+          email_theme: broadcastThemeSelect ? broadcastThemeSelect.value : 'auto',
+          cta_text: (broadcastCtaTextInput?.value || '').trim(),
+          cta_url: (broadcastCtaUrlInput?.value || '').trim(),
+          recipient_name: rec.name,
+          recipient_role: rec.role
+        })
+      });
+      const data = await res.json();
+      if (data.success && data.html) {
+        livePreview.innerHTML = data.html;
       }
+    } catch (e) {
+      console.warn('Preview render warning:', e);
     }
   }
 
-  function applyTemplate(key) {
-    const tmpl = defaultTemplates[key];
-    if (!tmpl) return;
-    if (broadcastSubjInput) broadcastSubjInput.value = tmpl.subject;
-    if (broadcastHtmlArea) {
-      broadcastHtmlArea.value = tmpl.html;
-      updateLivePreview();
-    }
-    // Select matching audience radio
-    if (tmpl.target === 'farmer') {
-      const el = document.getElementById('audFarmer');
-      if (el) el.checked = true;
-    } else if (tmpl.target === 'buyer') {
-      const el = document.getElementById('audBuyer');
-      if (el) el.checked = true;
+  function scheduleLivePreview() {
+    if (previewDebounceTimer) clearTimeout(previewDebounceTimer);
+    previewDebounceTimer = setTimeout(updateLivePreview, 180);
+  }
+
+  function applyVisualPreset(key) {
+    const p = visualPresets[key];
+    if (!p) return;
+    if (broadcastSubjInput) broadcastSubjInput.value = p.subject;
+    if (broadcastHeadlineInput) broadcastHeadlineInput.value = p.headline;
+    if (broadcastThemeSelect) broadcastThemeSelect.value = p.theme;
+    if (broadcastPlainArea) broadcastPlainArea.value = p.plain;
+    if (broadcastCtaTextInput) broadcastCtaTextInput.value = p.cta_text || '';
+    if (broadcastCtaUrlInput) broadcastCtaUrlInput.value = p.cta_url || '';
+    if (broadcastHtmlArea) broadcastHtmlArea.value = '';
+
+    if (p.target === 'farmer') {
+      const el = document.getElementById('audFarmer'); if (el) el.checked = true;
+    } else if (p.target === 'buyer') {
+      const el = document.getElementById('audBuyer'); if (el) el.checked = true;
+    } else if (p.target === 'single') {
+      const el = document.getElementById('audSingle'); if (el) el.checked = true;
     } else {
-      const el = document.getElementById('audBoth');
-      if (el) el.checked = true;
+      const el = document.getElementById('audBoth'); if (el) el.checked = true;
     }
     toggleSingleWrap();
+    updateLivePreview();
   }
 
-  const btnTmplW = document.getElementById('btnTmplWeather');
-  if (btnTmplW) btnTmplW.addEventListener('click', () => applyTemplate('weather_farmer'));
+  const presetBtnMap = {
+    btnTmplCustom: 'custom',
+    btnTmplNewUser: 'new_user',
+    btnTmplNewSeller: 'new_seller',
+    btnTmplHarvest: 'buy_deals',
+    btnTmplSaleGuide: 'sale_guide',
+    btnTmplWeather: 'weather_farmer',
+    btnTmplMarket: 'market_both'
+  };
+  Object.entries(presetBtnMap).forEach(([btnId, presetKey]) => {
+    const el = document.getElementById(btnId);
+    if (el) el.addEventListener('click', () => applyVisualPreset(presetKey));
+  });
 
-  const btnTmplH = document.getElementById('btnTmplHarvest');
-  if (btnTmplH) btnTmplH.addEventListener('click', () => applyTemplate('harvest_buyer'));
-
-  const btnTmplM = document.getElementById('btnTmplMarket');
-  if (btnTmplM) btnTmplM.addEventListener('click', () => applyTemplate('market_both'));
-
-  if (broadcastHtmlArea) {
-    broadcastHtmlArea.addEventListener('input', updateLivePreview);
-  }
+  [broadcastSubjInput, broadcastHeadlineInput, broadcastPlainArea, broadcastCtaTextInput, broadcastCtaUrlInput, broadcastHtmlArea, document.getElementById('singleEmailInput')].forEach(el => {
+    if (el) el.addEventListener('input', scheduleLivePreview);
+  });
+  if (broadcastThemeSelect) broadcastThemeSelect.addEventListener('change', updateLivePreview);
 
   function toggleSingleWrap() {
     const audSingle = document.getElementById('audSingle');
@@ -2429,12 +2657,12 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   document.querySelectorAll('input[name="target_audience"]').forEach(r => {
-    r.addEventListener('change', toggleSingleWrap);
+    r.addEventListener('change', () => { toggleSingleWrap(); updateLivePreview(); });
   });
 
-  // Auto-load template 1 by default on first visit
-  if (broadcastHtmlArea && !broadcastHtmlArea.value.trim()) {
-    applyTemplate('weather_farmer');
+  // Auto-load custom attractive composer on first visit
+  if (broadcastPlainArea && !broadcastPlainArea.value.trim()) {
+    applyVisualPreset('custom');
   }
 
   // --------------------------------------------------------------------------
@@ -2527,18 +2755,27 @@ document.addEventListener('DOMContentLoaded', function() {
     if (!form) return false;
 
     const subject = document.getElementById('broadcastSubject').value.trim();
-    const content = document.getElementById('broadcastHtmlContent').value.trim();
-    if (!subject || !content) {
-      alert('Please fill in both Subject and HTML Message content before sending.');
+    const plainContent = (document.getElementById('broadcastPlainMessage')?.value || '').trim();
+    const htmlContent = (document.getElementById('broadcastHtmlContent')?.value || '').trim();
+    if (!subject || (!plainContent && !htmlContent)) {
+      alert('Please fill in both Subject and your Message before sending.');
       return false;
     }
 
     const selectedAud = document.querySelector('input[name="target_audience"]:checked');
-    const audVal = selectedAud ? selectedAud.value : 'all';
+    const audVal = selectedAud ? selectedAud.value : 'single';
+    if (audVal === 'single') {
+      const targetEmail = (document.getElementById('singleEmailInput')?.value || '').trim();
+      if (!targetEmail || !targetEmail.includes('@')) {
+        alert('Please enter or select a valid Buyer/Seller email address.');
+        document.getElementById('singleEmailInput')?.focus();
+        return false;
+      }
+    }
     let label = 'all platform users';
-    if (audVal === 'farmer') label = 'all registered Farmers';
-    if (audVal === 'buyer') label = 'all registered Wholesale Buyers';
-    if (audVal === 'single') label = 'the specified recipient';
+    if (audVal === 'farmer') label = 'all registered Sellers / Farmers';
+    if (audVal === 'buyer') label = 'all registered Buyers';
+    if (audVal === 'single') label = (document.getElementById('singleEmailInput')?.value || 'the specified recipient');
 
     if (!confirm('Confirm dispatch of email broadcast communication to ' + label + '?')) {
       return false;

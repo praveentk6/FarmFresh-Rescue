@@ -1247,28 +1247,217 @@ DEFAULT_COMMUNICATION_TEMPLATES = {
     }
 }
 
-def send_broadcast_communication(target_audience: str, subject: str, html_content: str, text_content: str = None, single_email: str = None, base_url: str = 'http://127.0.0.1:5000'):
+def build_attractive_custom_email_html(
+    message_text: str,
+    subject: str = 'FarmFresh Rescue Update',
+    headline: str = '',
+    recipient_name: str = 'Valued Member',
+    recipient_role: str = 'both',
+    theme: str = 'auto',
+    cta_text: str = '',
+    cta_url: str = '',
+    base_url: str = 'https://farmfresh-rescue.onrender.com'
+):
     """
-    Deliver targeted broadcast emails to:
-    - 'farmer': All active registered farmers
+    Wrap any plain-text admin message into a modern, mobile-responsive, attractive HTML email card
+    tailored specifically for Buyers and Sellers (Gmail / Outlook / Apple Mail compatible).
+    """
+    import html as _html
+
+    base = (base_url or 'https://farmfresh-rescue.onrender.com').rstrip('/')
+    if 'onrender.com' in base and base.startswith('http://'):
+        base = base.replace('http://', 'https://', 1)
+
+    role_clean = (recipient_role or 'both').strip().lower()
+    theme_clean = (theme or 'auto').strip().lower()
+    if theme_clean == 'auto':
+        if role_clean == 'farmer':
+            theme_clean = 'seller_green'
+        elif role_clean == 'buyer':
+            theme_clean = 'buyer_blue'
+        else:
+            theme_clean = 'royal_indigo'
+
+    themes = {
+        'buyer_blue': {
+            'grad': 'linear-gradient(135deg, #0369a1 0%, #0284c7 55%, #0d9488 100%)',
+            'accent': '#0284c7',
+            'soft_bg': '#f0f9ff',
+            'soft_border': '#bae6fd',
+            'badge_bg': 'rgba(255,255,255,0.2)',
+            'badge_text': '🛒 BUYER MARKETPLACE UPDATE',
+            'icon': '🛒',
+            'greeting': f'Hello {_html.escape(recipient_name or "Valued Buyer")},',
+            'default_cta_text': '🛒 Explore Fresh Rescue Deals →',
+            'default_cta_url': f'{base}/rescue-products',
+            'footer_label': 'FarmFresh Rescue Buyer Desk • Direct Farm-Gate Freshness'
+        },
+        'seller_green': {
+            'grad': 'linear-gradient(135deg, #14532d 0%, #166534 55%, #16a34a 100%)',
+            'accent': '#16a34a',
+            'soft_bg': '#f0fdf4',
+            'soft_border': '#bbf7d0',
+            'badge_bg': 'rgba(255,255,255,0.2)',
+            'badge_text': '👨‍🌾 SELLER & FARMER PARTNER HUB',
+            'icon': '🌾',
+            'greeting': f'Vanakkam {_html.escape(recipient_name or "Farmer Partner")},',
+            'default_cta_text': '🌾 Open Seller Dashboard →',
+            'default_cta_url': f'{base}/farmer',
+            'footer_label': 'FarmFresh Rescue Farmer Network • Zero-Commission Direct Trade'
+        },
+        'urgent_orange': {
+            'grad': 'linear-gradient(135deg, #c2410c 0%, #ea580c 55%, #f59e0b 100%)',
+            'accent': '#ea580c',
+            'soft_bg': '#fff7ed',
+            'soft_border': '#fed7aa',
+            'badge_bg': 'rgba(255,255,255,0.2)',
+            'badge_text': '⚡ URGENT HARVEST RESCUE ALERT',
+            'icon': '⚡',
+            'greeting': f'Vanakkam {_html.escape(recipient_name or "FarmFresh Partner")},',
+            'default_cta_text': '⚡ View Urgent Rescue Deals →',
+            'default_cta_url': f'{base}/listings?urgency=urgent_only',
+            'footer_label': 'FarmFresh Rescue Rapid Clearance Desk • Zero Food Waste'
+        },
+        'royal_indigo': {
+            'grad': 'linear-gradient(135deg, #1e3a8a 0%, #2563eb 55%, #0284c7 100%)',
+            'accent': '#2563eb',
+            'soft_bg': '#eff6ff',
+            'soft_border': '#bfdbfe',
+            'badge_bg': 'rgba(255,255,255,0.2)',
+            'badge_text': '📢 OFFICIAL FARMFRESH ANNOUNCEMENT',
+            'icon': '🌱',
+            'greeting': f'Dear {_html.escape(recipient_name or "FarmFresh Member")},',
+            'default_cta_text': '🚀 Visit FarmFresh Rescue →',
+            'default_cta_url': f'{base}/',
+            'footer_label': 'FarmFresh Rescue Platform • Tamil Nadu Direct Agricultural Initiative'
+        }
+    }
+    t = themes.get(theme_clean, themes['seller_green'])
+
+    title_text = _html.escape((headline or subject or 'FarmFresh Rescue Update').strip())
+    btn_text = _html.escape((cta_text or t['default_cta_text']).strip())
+    btn_url = _html.escape((cta_url or t['default_cta_url']).strip())
+
+    # Convert plain-text paragraphs and '- ' / '* ' bullets into polished HTML blocks
+    lines = (message_text or '').replace('\r\n', '\n').split('\n')
+    blocks = []
+    bullet_buf = []
+
+    def _flush_bullets():
+        if bullet_buf:
+            items = ''.join(
+                f'<li style="margin: 6px 0; color: #1e293b;">{_html.escape(item)}</li>'
+                for item in bullet_buf
+            )
+            blocks.append(
+                f'<div style="background: {t["soft_bg"]}; border-left: 4px solid {t["accent"]}; '
+                f'border-radius: 8px; padding: 14px 18px; margin: 16px 0;">'
+                f'<ul style="margin: 0; padding-left: 18px; line-height: 1.65;">{items}</ul></div>'
+            )
+            bullet_buf.clear()
+
+    for raw_line in lines:
+        stripped = raw_line.strip()
+        if not stripped:
+            _flush_bullets()
+            continue
+        if stripped.startswith(('- ', '* ', '• ')):
+            bullet_buf.append(stripped[2:].strip())
+        else:
+            _flush_bullets()
+            blocks.append(f'<p style="margin: 0 0 14px 0; color: #334155; font-size: 15px; line-height: 1.68;">{_html.escape(stripped)}</p>')
+    _flush_bullets()
+
+    body_html = ''.join(blocks) or '<p style="margin: 0 0 14px 0; color: #334155;">Thank you for being a valued member of FarmFresh Rescue.</p>'
+
+    return f"""<div style="background-color: #f1f5f9; padding: 28px 14px; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
+  <div style="max-width: 620px; margin: 0 auto; background: #ffffff; border-radius: 18px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);">
+    <!-- Top Branded Gradient Banner -->
+    <div style="background: {t['grad']}; padding: 32px 28px; text-align: center; color: #ffffff;">
+      <div style="display: inline-block; background: {t['badge_bg']}; border: 1px solid rgba(255,255,255,0.28); padding: 5px 14px; border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: 0.9px; margin-bottom: 14px;">
+        {t['badge_text']}
+      </div>
+      <div style="font-size: 40px; line-height: 1; margin-bottom: 10px;">{t['icon']}</div>
+      <h1 style="margin: 0; font-size: 24px; font-weight: 800; line-height: 1.3; letter-spacing: -0.4px; color: #ffffff;">
+        {title_text}
+      </h1>
+      <div style="font-size: 13px; opacity: 0.92; margin-top: 8px; font-weight: 500;">
+        FarmFresh Rescue &bull; Tamil Nadu Direct Farm-to-Buyer Marketplace
+      </div>
+    </div>
+
+    <!-- Main Personalized Body -->
+    <div style="padding: 30px 28px 24px 28px;">
+      <p style="margin: 0 0 16px 0; font-size: 16px; font-weight: 700; color: #0f172a;">
+        {t['greeting']}
+      </p>
+
+      {body_html}
+
+      <!-- Call-To-Action Button -->
+      <div style="text-align: center; margin: 28px 0 22px 0;">
+        <a href="{btn_url}" style="display: inline-block; background: {t['accent']}; color: #ffffff !important; text-decoration: none; padding: 14px 32px; border-radius: 10px; font-weight: 800; font-size: 15px; box-shadow: 0 6px 16px rgba(15, 23, 42, 0.14);">
+          {btn_text}
+        </a>
+      </div>
+
+      <!-- Trust Feature Strip -->
+      <div style="background: {t['soft_bg']}; border: 1px solid {t['soft_border']}; border-radius: 12px; padding: 14px 16px; text-align: center; font-size: 12.5px; color: #334155; font-weight: 600;">
+        🌱 100% Direct Farm Trade &nbsp;&bull;&nbsp; 🛡️ Verified Sellers &amp; Escrow &nbsp;&bull;&nbsp; ⚡ UPI QR &amp; Razorpay
+      </div>
+    </div>
+
+    <!-- Clean Footer -->
+    <div style="background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 18px 24px; text-align: center; font-size: 12px; color: #64748b; line-height: 1.6;">
+      <div style="font-weight: 700; color: #334155;">{t['footer_label']}</div>
+      <div style="margin-top: 4px;">
+        <a href="{base}" style="color: {t['accent']}; text-decoration: none; font-weight: 600;">{base}</a>
+        &nbsp;&bull;&nbsp; Support: support@farmfresh.org
+      </div>
+    </div>
+  </div>
+</div>"""
+
+def send_broadcast_communication(
+    target_audience: str,
+    subject: str,
+    html_content: str,
+    text_content: str = None,
+    single_email: str = None,
+    base_url: str = 'https://farmfresh-rescue.onrender.com',
+    plain_message: str = None,
+    email_theme: str = 'auto',
+    headline: str = '',
+    cta_text: str = '',
+    cta_url: str = ''
+):
+    """
+    Deliver targeted broadcast emails with attractive branded UI/UX to:
+    - 'farmer': All active registered farmers / sellers
     - 'buyer': All active registered buyers
     - 'both': All active registered users
-    - 'single': Specific single recipient email
+    - 'single': Specific single recipient email ID (registered or external)
     """
     conn = get_db()
     cursor = conn.cursor()
-    
+
     recipients = []
     if target_audience == 'single' and single_email:
-        recipients = [{'name': 'Subscriber', 'email': single_email.strip().lower()}]
+        clean_single = single_email.strip().lower()
+        cursor.execute("SELECT name, email, role FROM users WHERE LOWER(email) = ? LIMIT 1", (clean_single,))
+        matched = cursor.fetchone()
+        if matched:
+            recipients = [dict(matched)]
+        else:
+            recipients = [{'name': clean_single.split('@')[0].replace('.', ' ').title(), 'email': clean_single, 'role': 'buyer'}]
     elif target_audience == 'farmer':
-        cursor.execute("SELECT name, email FROM users WHERE role = 'farmer' AND is_active = 1")
+        cursor.execute("SELECT name, email, role FROM users WHERE role = 'farmer' AND is_active = 1")
         recipients = [dict(r) for r in cursor.fetchall()]
     elif target_audience == 'buyer':
-        cursor.execute("SELECT name, email FROM users WHERE role = 'buyer' AND is_active = 1")
+        cursor.execute("SELECT name, email, role FROM users WHERE role = 'buyer' AND is_active = 1")
         recipients = [dict(r) for r in cursor.fetchall()]
-    else: # 'both'
-        cursor.execute("SELECT name, email FROM users WHERE is_active = 1")
+    else:  # 'both'
+        cursor.execute("SELECT name, email, role FROM users WHERE is_active = 1")
         recipients = [dict(r) for r in cursor.fetchall()]
 
     conn.close()
@@ -1276,23 +1465,59 @@ def send_broadcast_communication(target_audience: str, subject: str, html_conten
     if not recipients:
         return False, "No active recipient users found for selected audience.", 0, 0, []
 
+    raw_html = (html_content or '').strip()
+    raw_plain = (plain_message or '').strip()
+    is_raw_html_doc = bool(raw_html and ('<div' in raw_html.lower() or '<table' in raw_html.lower() or '<p' in raw_html.lower()))
+
     success_count = 0
     fail_count = 0
     dispatch_details = []
-    
+
     for r in recipients:
-        r_email = r.get('email', '').strip()
-        r_name = r.get('name', 'Partner')
+        r_email = (r.get('email') or '').strip()
+        r_name = r.get('name') or 'Valued Member'
+        r_role = r.get('role') or ('farmer' if target_audience == 'farmer' else 'buyer')
         if not r_email or '@' not in r_email:
             continue
-        
-        personalized_html = html_content.replace('{user_name}', r_name)
-        ok, msg = send_email(r_email, subject, personalized_html, text_content, recipient_name=r_name)
+
+        if raw_plain and not is_raw_html_doc:
+            personalized_html = build_attractive_custom_email_html(
+                message_text=raw_plain.replace('{user_name}', r_name).replace('{name}', r_name),
+                subject=subject,
+                headline=headline or subject,
+                recipient_name=r_name,
+                recipient_role=r_role,
+                theme=email_theme,
+                cta_text=cta_text,
+                cta_url=cta_url,
+                base_url=base_url
+            )
+            plain_body = raw_plain.replace('{user_name}', r_name).replace('{name}', r_name)
+        elif not is_raw_html_doc and raw_html:
+            # Admin typed plain text directly into html_content — auto-wrap into attractive branded UI!
+            personalized_html = build_attractive_custom_email_html(
+                message_text=raw_html.replace('{user_name}', r_name).replace('{name}', r_name),
+                subject=subject,
+                headline=headline or subject,
+                recipient_name=r_name,
+                recipient_role=r_role,
+                theme=email_theme,
+                cta_text=cta_text,
+                cta_url=cta_url,
+                base_url=base_url
+            )
+            plain_body = text_content or raw_html
+        else:
+            personalized_html = raw_html.replace('{user_name}', r_name).replace('{name}', r_name)
+            plain_body = text_content or raw_plain or None
+
+        ok, msg = send_email(r_email, subject, personalized_html, plain_body, recipient_name=r_name)
         if ok:
             success_count += 1
             dispatch_details.append({
                 'email': r_email,
                 'name': r_name,
+                'role': r_role,
                 'status': 'Delivered',
                 'message': msg
             })
@@ -1301,6 +1526,7 @@ def send_broadcast_communication(target_audience: str, subject: str, html_conten
             dispatch_details.append({
                 'email': r_email,
                 'name': r_name,
+                'role': r_role,
                 'status': 'Failed',
                 'message': msg
             })
@@ -1310,4 +1536,4 @@ def send_broadcast_communication(target_audience: str, subject: str, html_conten
         f"Audience: {target_audience} | Delivered: {success_count}/{len(recipients)} | Subject: {subject}",
         'admin'
     )
-    return True, f"Broadcast complete: {success_count} emails dispatched ({fail_count} failed) to {target_audience}.", success_count, fail_count, dispatch_details
+    return True, f"Broadcast complete: {success_count} attractive emails dispatched ({fail_count} failed) to {target_audience}.", success_count, fail_count, dispatch_details
