@@ -392,6 +392,150 @@ def send_welcome_email(user_email: str, user_name: str, role: str, base_url: str
     )
     return ok, msg
 
+def send_product_purchased_emails(
+    buyer_email: str,
+    buyer_name: str,
+    farmer_email: str,
+    farmer_name: str,
+    order_id: int,
+    crop_name: str,
+    quantity: float,
+    unit: str,
+    total_amount: float,
+    payment_method: str,
+    payment_ref: str = '',
+    delivery_address: str = '',
+    buyer_phone: str = '',
+    farmer_phone: str = '',
+    base_url: str = 'https://farmfresh-rescue.onrender.com'
+):
+    """
+    Dispatch automated purchase confirmation email to Buyer AND new sale alert email to Seller
+    whenever a product is bought (Razorpay Online, UPI QR, or Cash on Delivery).
+    """
+    base = (base_url or 'https://farmfresh-rescue.onrender.com').rstrip('/')
+    invoice_url = f"{base}/order/{order_id}/invoice"
+    seller_dash_url = f"{base}/farmer"
+    is_cod = 'COD' in (payment_method or '').upper()
+    pay_badge = "⏳ Cash on Delivery (Pay on Handover)" if is_cod else "✅ Payment Confirmed"
+
+    # 1. Buyer Purchase Confirmation Email
+    buyer_subject = f"🛒 Order Confirmed (#ORD-{order_id}): {crop_name} — FarmFresh Rescue"
+    ref_line = f"<div><strong>Payment Reference:</strong> <code>{payment_ref}</code></div>" if payment_ref else ""
+    addr_line = f"<div><strong>Delivery / Handover:</strong> {delivery_address}</div>" if delivery_address else ""
+    buyer_html = f"""
+    <div style="font-family: 'Inter', -apple-system, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #bbf7d0; border-radius: 14px; overflow: hidden;">
+      <div style="background: linear-gradient(135deg, #0284c7, #15803d); padding: 24px; color: #ffffff; text-align: center;">
+        <div style="font-size: 36px; margin-bottom: 6px;">🛒</div>
+        <h2 style="margin: 0; font-size: 22px; font-weight: 800;">Thank You for Buying Fresh Produce!</h2>
+        <div style="font-size: 13px; opacity: 0.92; margin-top: 4px;">Order #ORD-{order_id} &bull; {pay_badge}</div>
+      </div>
+      <div style="padding: 24px; color: #1e293b; font-size: 15px; line-height: 1.6;">
+        <p style="margin-top: 0;">Hi <strong>{buyer_name}</strong>,</p>
+        <p>Your produce order has been confirmed on <strong>FarmFresh Rescue</strong>. Thank you for buying directly from a local farmer and helping prevent produce waste!</p>
+        <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 16px; margin: 18px 0; font-size: 14px;">
+          <div><strong>Product:</strong> {crop_name}</div>
+          <div><strong>Quantity:</strong> {quantity} {unit}</div>
+          <div><strong>Total Amount:</strong> ₹{float(total_amount):.2f}</div>
+          <div><strong>Payment Method:</strong> {payment_method}</div>
+          {ref_line}
+          <div><strong>Seller / Farmer:</strong> {farmer_name} ({farmer_phone or 'Available in Dashboard'})</div>
+          {addr_line}
+        </div>
+        <div style="text-align: center; margin: 24px 0;">
+          <a href="{invoice_url}" style="background: #16a34a; color: #ffffff !important; text-decoration: none; padding: 12px 28px; border-radius: 8px; font-weight: 700; display: inline-block;">
+            🧾 View Official Invoice & Track Order &rarr;
+          </a>
+        </div>
+      </div>
+    </div>
+    """
+    buyer_text = f"Hi {buyer_name}, your order #ORD-{order_id} for {quantity} {unit} of {crop_name} (Rs.{float(total_amount):.2f} via {payment_method}) is confirmed! View invoice: {invoice_url}"
+
+    buyer_res = None
+    if buyer_email:
+        buyer_res = send_email(buyer_email, buyer_subject, buyer_html, buyer_text, recipient_name=buyer_name)
+
+    # 2. Seller / Farmer Sale Confirmation Email
+    seller_subject = f"💰 Product Sold (#ORD-{order_id}): {quantity} {unit} of {crop_name}!"
+    seller_html = f"""
+    <div style="font-family: 'Inter', -apple-system, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #bbf7d0; border-radius: 14px; overflow: hidden;">
+      <div style="background: linear-gradient(135deg, #166534, #15803d); padding: 24px; color: #ffffff; text-align: center;">
+        <div style="font-size: 36px; margin-bottom: 6px;">💰</div>
+        <h2 style="margin: 0; font-size: 22px; font-weight: 800;">You Made a Sale!</h2>
+        <div style="font-size: 13px; opacity: 0.92; margin-top: 4px;">Order #ORD-{order_id} &bull; {pay_badge}</div>
+      </div>
+      <div style="padding: 24px; color: #1e293b; font-size: 15px; line-height: 1.6;">
+        <p style="margin-top: 0;">Vanakkam <strong>{farmer_name}</strong>,</p>
+        <p>Great news! A buyer has just purchased your farm produce on <strong>FarmFresh Rescue</strong>. Please prepare the harvest for packing and handover.</p>
+        <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 16px; margin: 18px 0; font-size: 14px;">
+          <div><strong>Produce Sold:</strong> {crop_name}</div>
+          <div><strong>Quantity Ordered:</strong> {quantity} {unit}</div>
+          <div><strong>Order Value:</strong> ₹{float(total_amount):.2f}</div>
+          <div><strong>Payment Channel:</strong> {payment_method}</div>
+          <div><strong>Buyer:</strong> {buyer_name} ({buyer_phone or 'Available in Dashboard'})</div>
+          {addr_line}
+        </div>
+        <div style="text-align: center; margin: 24px 0;">
+          <a href="{seller_dash_url}" style="background: #16a34a; color: #ffffff !important; text-decoration: none; padding: 12px 28px; border-radius: 8px; font-weight: 700; display: inline-block;">
+            📦 Open Seller Dashboard & Fulfill Order &rarr;
+          </a>
+        </div>
+      </div>
+    </div>
+    """
+    seller_text = f"Vanakkam {farmer_name}, Buyer {buyer_name} purchased {quantity} {unit} of {crop_name} (Order #ORD-{order_id}, Rs.{float(total_amount):.2f}). Open dashboard: {seller_dash_url}"
+
+    seller_res = None
+    if farmer_email:
+        seller_res = send_email(farmer_email, seller_subject, seller_html, seller_text, recipient_name=farmer_name)
+
+    return {'buyer': buyer_res, 'seller': seller_res}
+
+def send_product_listed_for_sale_email(
+    farmer_email: str,
+    farmer_name: str,
+    crop_name: str,
+    category: str,
+    quantity: float,
+    unit: str,
+    price_per_unit: float,
+    district: str,
+    product_url: str,
+    is_rescue: bool = False
+):
+    """Send confirmation email to Seller when their produce is listed for sale."""
+    if not farmer_email:
+        return False, 'No farmer email'
+    tag = "Rescue Market" if is_rescue else "Produce Marketplace"
+    subject = f"🌱 Your Product Is Live for Sale: {crop_name} ({quantity} {unit}) — FarmFresh Rescue"
+    html_body = f"""
+    <div style="font-family: 'Inter', -apple-system, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #bbf7d0; border-radius: 14px; overflow: hidden;">
+      <div style="background: linear-gradient(135deg, #15803d, #16a34a); padding: 24px; color: #ffffff; text-align: center;">
+        <div style="font-size: 36px; margin-bottom: 6px;">🌱</div>
+        <h2 style="margin: 0; font-size: 22px; font-weight: 800;">Your Harvest Is Now Live for Sale!</h2>
+        <div style="font-size: 13px; opacity: 0.92; margin-top: 4px;">Published on FarmFresh {tag}</div>
+      </div>
+      <div style="padding: 24px; color: #1e293b; font-size: 15px; line-height: 1.6;">
+        <p style="margin-top: 0;">Vanakkam <strong>{farmer_name}</strong>,</p>
+        <p>Your produce listing is now visible to verified buyers, restaurants, and bulk purchasers across Tamil Nadu.</p>
+        <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 16px; margin: 18px 0; font-size: 14px;">
+          <div><strong>Product:</strong> {crop_name} ({category})</div>
+          <div><strong>Available Stock:</strong> {quantity} {unit}</div>
+          <div><strong>Selling Price:</strong> ₹{float(price_per_unit):.2f} / {unit}</div>
+          <div><strong>Location:</strong> {district}, Tamil Nadu</div>
+        </div>
+        <div style="text-align: center; margin: 24px 0;">
+          <a href="{product_url}" style="background: #16a34a; color: #ffffff !important; text-decoration: none; padding: 12px 28px; border-radius: 8px; font-weight: 700; display: inline-block;">
+            👁️ View Live Sale Listing &rarr;
+          </a>
+        </div>
+      </div>
+    </div>
+    """
+    text_body = f"Vanakkam {farmer_name}, your {crop_name} ({quantity} {unit} at Rs.{float(price_per_unit):.2f}/{unit}) is now live for sale on FarmFresh Rescue: {product_url}"
+    return send_email(farmer_email, subject, html_body, text_body, recipient_name=farmer_name)
+
 def record_sent_email(recipient_email, recipient_name, subject, html_content, text_content=None, status='Delivered', mode='SMTP'):
     """Record dispatched email for auditing and live in-app inspection."""
     try:
@@ -1000,6 +1144,104 @@ DEFAULT_COMMUNICATION_TEMPLATES = {
     <p style="font-size: 13px; color: #64748b; margin-top: 24px; border-top: 1px solid #f1f5f9; padding-top: 16px;">
       FarmFresh Rescue &bull; Tamil Nadu Direct Agricultural Initiative &bull; Vanakkam
     </p>
+  </div>
+</div>"""
+    },
+    'new_user_welcome': {
+        'id': 'new_user_welcome',
+        'name': '👋 Welcome New User / Buyer Message',
+        'target_audience': 'buyer',
+        'subject': '👋 Welcome to FarmFresh Rescue — Start Buying Fresh Farm Produce!',
+        'html': """<div style="font-family: 'Inter', -apple-system, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #bae6fd; border-radius: 12px; overflow: hidden;">
+  <div style="background: linear-gradient(135deg, #0284c7, #0369a1); padding: 24px; color: #ffffff; text-align: center;">
+    <div style="font-size: 34px; margin-bottom: 6px;">👋</div>
+    <h2 style="margin: 0; font-size: 22px; font-weight: 800;">Welcome to FarmFresh Rescue!</h2>
+    <div style="font-size: 13px; opacity: 0.9; margin-top: 4px;">Direct Farm-to-Buyer Fresh Produce Network</div>
+  </div>
+  <div style="padding: 24px; color: #1e293b; font-size: 15px; line-height: 1.6;">
+    <p style="margin-top: 0;"><strong>Welcome aboard!</strong></p>
+    <p>Thank you for joining <strong>FarmFresh Rescue</strong>. You can now buy farm-fresh vegetables, fruits, grains, and urgent rescue batches directly from Tamil Nadu farmers at 20%–45% savings.</p>
+    <ul style="padding-left: 20px; color: #334155;">
+      <li>Browse <strong>Urgent Harvest Rescue</strong> deals with real farm photos.</li>
+      <li>Pay securely via <strong>Scan & Pay UPI QR</strong>, <strong>Razorpay</strong>, or <strong>Cash on Delivery</strong>.</li>
+      <li>Schedule direct farm meetings and review sellers after delivery.</li>
+    </ul>
+    <div style="text-align: center; margin: 24px 0;">
+      <a href="https://farmfresh-rescue.onrender.com/rescue-products" style="background: #0284c7; color: #ffffff !important; text-decoration: none; padding: 12px 26px; border-radius: 8px; font-weight: 700; display: inline-block;">
+        🛒 Start Buying Fresh Produce &rarr;
+      </a>
+    </div>
+  </div>
+</div>"""
+    },
+    'new_seller_welcome': {
+        'id': 'new_seller_welcome',
+        'name': '👨‍🌾 Welcome New Seller / Farmer Message',
+        'target_audience': 'farmer',
+        'subject': '🌾 Welcome New Seller — List & Sell Your Farm Harvest Directly!',
+        'html': """<div style="font-family: 'Inter', -apple-system, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #bbf7d0; border-radius: 12px; overflow: hidden;">
+  <div style="background: linear-gradient(135deg, #166534, #16a34a); padding: 24px; color: #ffffff; text-align: center;">
+    <div style="font-size: 34px; margin-bottom: 6px;">👨‍🌾</div>
+    <h2 style="margin: 0; font-size: 22px; font-weight: 800;">Vanakkam New Seller Partner!</h2>
+    <div style="font-size: 13px; opacity: 0.9; margin-top: 4px;">Zero-Commission Direct Farm Produce Marketplace</div>
+  </div>
+  <div style="padding: 24px; color: #1e293b; font-size: 15px; line-height: 1.6;">
+    <p style="margin-top: 0;"><strong>Welcome to the FarmFresh Rescue Seller Community!</strong></p>
+    <p>You can now sell your fresh harvests and surplus produce directly to verified hotels, supermarkets, and nearby buyers without middlemen.</p>
+    <ul style="padding-left: 20px; color: #334155;">
+      <li>Complete <strong>Seller Verification</strong> in your dashboard to unlock the Verified Farmer Badge.</li>
+      <li>Post your crops under <strong>List Produce</strong> or <strong>Rescue Products</strong> for instant visibility.</li>
+      <li>Receive instant payment confirmations via Razorpay, UPI QR, or Cash on Delivery.</li>
+    </ul>
+    <div style="text-align: center; margin: 24px 0;">
+      <a href="https://farmfresh-rescue.onrender.com/farmer" style="background: #16a34a; color: #ffffff !important; text-decoration: none; padding: 12px 26px; border-radius: 8px; font-weight: 700; display: inline-block;">
+        ➕ Open Seller Dashboard & List Harvest &rarr;
+      </a>
+    </div>
+  </div>
+</div>"""
+    },
+    'buy_products_promo': {
+        'id': 'buy_products_promo',
+        'name': '🛒 Buy Fresh Products & Urgent Rescue Deals (For Buyers)',
+        'target_audience': 'buyer',
+        'subject': '🔥 Fresh Farm Produce Ready to Buy — Save Up to 45% on Urgent Rescue!',
+        'html': """<div style="font-family: 'Inter', -apple-system, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #fde68a; border-radius: 12px; overflow: hidden;">
+  <div style="background: linear-gradient(135deg, #ea580c, #d97706); padding: 24px; color: #ffffff; text-align: center;">
+    <div style="font-size: 34px; margin-bottom: 6px;">🛒</div>
+    <h2 style="margin: 0; font-size: 22px; font-weight: 800;">Fresh Harvest Deals Ready to Buy!</h2>
+    <div style="font-size: 13px; opacity: 0.92; margin-top: 4px;">FarmFresh Urgent Rescue & Direct Produce Market</div>
+  </div>
+  <div style="padding: 24px; color: #1e293b; font-size: 15px; line-height: 1.6;">
+    <p style="margin-top: 0;"><strong>Fresh farm-gate produce is live now!</strong></p>
+    <p>Local farmers across Tamil Nadu have listed freshly harvested tomatoes, small onions, Ooty carrots, mangoes, bananas, tender coconuts, and more at discounted rescue rates.</p>
+    <div style="text-align: center; margin: 24px 0;">
+      <a href="https://farmfresh-rescue.onrender.com/listings?urgency=urgent_only" style="background: #ea580c; color: #ffffff !important; text-decoration: none; padding: 12px 26px; border-radius: 8px; font-weight: 700; display: inline-block;">
+        ⚡ Buy Urgent Rescue Products Now &rarr;
+      </a>
+    </div>
+  </div>
+</div>"""
+    },
+    'sale_products_guide': {
+        'id': 'sale_products_guide',
+        'name': '🌾 Sell Your Farm Products Fast (For Sellers)',
+        'target_audience': 'farmer',
+        'subject': '🌾 Active Buyers Nearby — List Your Farm Products for Sale Today!',
+        'html': """<div style="font-family: 'Inter', -apple-system, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #bbf7d0; border-radius: 12px; overflow: hidden;">
+  <div style="background: linear-gradient(135deg, #15803d, #0f766e); padding: 24px; color: #ffffff; text-align: center;">
+    <div style="font-size: 34px; margin-bottom: 6px;">🌾</div>
+    <h2 style="margin: 0; font-size: 22px; font-weight: 800;">Sell Your Harvest Directly & Fast!</h2>
+    <div style="font-size: 13px; opacity: 0.92; margin-top: 4px;">Zero Waste &bull; Fair Farmer Pricing</div>
+  </div>
+  <div style="padding: 24px; color: #1e293b; font-size: 15px; line-height: 1.6;">
+    <p style="margin-top: 0;"><strong>Vanakkam Farmer Partner,</strong></p>
+    <p>Active bulk buyers, hotels, and retailers are searching for fresh vegetables, fruits, and grains in your district today. Post your available stock now to prevent post-harvest loss and receive instant direct orders.</p>
+    <div style="text-align: center; margin: 24px 0;">
+      <a href="https://farmfresh-rescue.onrender.com/farmer/rescue-product/add" style="background: #15803d; color: #ffffff !important; text-decoration: none; padding: 12px 26px; border-radius: 8px; font-weight: 700; display: inline-block;">
+        ➕ Post Products for Sale Now &rarr;
+      </a>
+    </div>
   </div>
 </div>"""
     }

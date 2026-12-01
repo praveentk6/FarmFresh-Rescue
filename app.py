@@ -987,13 +987,39 @@ def _perform_registration(data, target_role):
         except Exception as db_err:
             print(f"[Set Email Verified Error] {db_err}")
 
-    create_notification(
-        user['id'],
-        f"Welcome to FarmFresh Rescue, {name}!",
-        "Your account has been registered successfully. Explore Tamil Nadu direct produce zero-waste trading.",
-        "info",
-        url_for('farmer_dashboard') if target_role == 'farmer' else url_for('buyer_dashboard')
-    )
+    if target_role == 'farmer':
+        create_notification(
+            user['id'],
+            f"🌾 Welcome New Seller, {name}!",
+            "Your Seller account is active! Complete Seller Verification and list your fresh produce for sale to connect directly with verified Tamil Nadu buyers.",
+            "success",
+            url_for('farmer_dashboard')
+        )
+    else:
+        create_notification(
+            user['id'],
+            f"👋 Welcome to FarmFresh Rescue, {name}!",
+            "Your Buyer account is ready! Explore Urgent Harvest Rescue deals, fresh farm produce, and instant Scan & Pay UPI QR or Razorpay checkout.",
+            "success",
+            url_for('buyer_dashboard')
+        )
+
+    # Notify platform administrators about new seller / buyer signup
+    try:
+        conn_adm = get_db()
+        admins = conn_adm.cursor().execute("SELECT id FROM users WHERE role = 'admin' AND is_active = 1").fetchall()
+        conn_adm.close()
+        role_label = "New Seller (Farmer)" if target_role == 'farmer' else "New User (Buyer)"
+        for adm in admins:
+            create_notification(
+                adm['id'],
+                f"🆕 {role_label} Joined: {name}",
+                f"{name} ({email}) registered as a {role_label} from {district or location or 'Tamil Nadu'}.",
+                "info",
+                url_for('admin_dashboard')
+            )
+    except Exception:
+        pass
     log_activity("User Registered", f"New {target_role} registered: {name} ({email})", email)
 
     # Dispatch Role-Tailored HTML Welcome Email for first-time registration
@@ -1751,6 +1777,9 @@ def add_listing():
                 else:
                     errors.append("Uploaded file must be a valid image (PNG, JPG, JPEG, WEBP under 3MB).")
 
+        if not photo_filename:
+            photo_filename = resolve_crop_photo(crop_name, category)
+
         if errors:
             for err in errors:
                 flash(err, "danger")
@@ -1834,8 +1863,32 @@ def add_listing():
 
         conn.close()
 
+        # Notify Seller (In-App + Email) that their product is live for sale
+        create_notification(
+            g.user['id'],
+            f"🌱 Product Listed for Sale: {crop_name}",
+            f"Your {qty_val} {unit} of {crop_name} at ₹{price_val}/{unit} is now live in {district}. Nearby buyers have been notified!",
+            "success",
+            url_for('listing_detail', listing_id=new_listing_id)
+        )
+        try:
+            email_service.send_product_listed_for_sale_email(
+                farmer_email=g.user.get('email', ''),
+                farmer_name=farmer_name,
+                crop_name=crop_name,
+                category=category,
+                quantity=qty_val,
+                unit=unit,
+                price_per_unit=price_val,
+                district=district,
+                product_url=request.host_url.rstrip('/') + url_for('listing_detail', listing_id=new_listing_id),
+                is_rescue=False
+            )
+        except Exception as se_err:
+            print(f"[Sale Listing Email Notice] {se_err}")
+
         log_activity("Listing Added", f"Produce listed: {crop_name} ({qty_val} {unit}) at ₹{price_val}/{unit} in {district} [AI Grade: {quality_grade_val}]")
-        flash(f"Success! '{crop_name}' has been listed with AI Freshness ({freshness_grade_val}) and Quality ({quality_grade_val}). Matching buyers have been alerted.", "success")
+        flash(f"Success! '{crop_name}' has been listed for sale with AI Freshness ({freshness_grade_val}) and Quality ({quality_grade_val}). Confirmation sent & matching buyers alerted!", "success")
         return redirect(url_for('farmer_dashboard'))
 
     default_date = date.today().strftime('%Y-%m-%d')
@@ -4739,6 +4792,45 @@ def api_create_payment_order():
         'mock_reason': rzp_res.get('mock_reason')
     }), 200
 
+def _dispatch_order_purchase_emails(order_id, payment_method, payment_ref=''):
+    """Send rich purchase confirmation message to Buyer & new sale message to Seller."""
+    try:
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT e.*, l.crop_name, l.unit, l.farmer_id, l.farmer_name, l.farmer_phone,
+                   f.email AS farmer_email, b.email AS buyer_user_email
+            FROM enquiries e
+            JOIN listings l ON e.listing_id = l.id
+            LEFT JOIN users f ON l.farmer_id = f.id
+            LEFT JOIN users b ON e.buyer_id = b.id
+            WHERE e.id = ?
+        """, (order_id,))
+        row = cursor.fetchone()
+        conn.close()
+        if not row:
+            return
+        total_amt = float(row['total_price'] or 0) + float(row['delivery_charges'] or 0)
+        email_service.send_product_purchased_emails(
+            buyer_email=row['buyer_email'] or row['buyer_user_email'] or '',
+            buyer_name=row['buyer_name'] or 'Buyer',
+            farmer_email=row['farmer_email'] or '',
+            farmer_name=row['farmer_name'] or 'Farmer',
+            order_id=order_id,
+            crop_name=row['crop_name'],
+            quantity=float(row['requested_quantity'] or 0),
+            unit=row['unit'] or 'kg',
+            total_amount=total_amt,
+            payment_method=payment_method,
+            payment_ref=payment_ref,
+            delivery_address=row['delivery_address'] or row['delivery_preference'] or '',
+            buyer_phone=row['buyer_phone'] or '',
+            farmer_phone=row['farmer_phone'] or '',
+            base_url=request.host_url
+        )
+    except Exception as pe_err:
+        print(f"[Order Purchase Email Notice] {pe_err}")
+
 @app.route('/api/verify-payment', methods=['POST'])
 @app.route('/api/payment/verify', methods=['POST'])
 def api_verify_payment():
@@ -4815,6 +4907,7 @@ def api_verify_payment():
                     notif_type='order',
                     link=url_for('view_invoice', order_id=order_id)
                 )
+                _dispatch_order_purchase_emails(order_id, method, payment_ref=rzp_payment_id)
 
     return jsonify({
         'success': True,
@@ -4955,6 +5048,7 @@ def api_confirm_cod():
             notif_type='order',
             link=url_for('view_invoice', order_id=order_id)
         )
+        _dispatch_order_purchase_emails(order_id, 'Cash on Delivery (COD)', payment_ref=txn_or_err)
 
     return jsonify({
         'success': True,
@@ -5146,6 +5240,7 @@ def api_confirm_qr_payment():
         notif_type='order',
         link=url_for('view_invoice', order_id=order_id)
     )
+    _dispatch_order_purchase_emails(order_id, method_label, payment_ref=f"UTR-{clean_utr}")
 
     return jsonify({
         'success': True,
@@ -5626,6 +5721,9 @@ def add_rescue_product():
                     extra_file.save(os.path.join(app.config['UPLOAD_FOLDER'], u_sec))
                     additional_photos.append(u_sec)
 
+        if not photo_filename:
+            photo_filename = resolve_crop_photo(product_name, category)
+
         ok, msg, pid = create_rescue_product(
             farmer_id=g.user['id'],
             product_name=product_name,
@@ -5649,7 +5747,45 @@ def add_rescue_product():
             flash(f"Failed to publish rescue product: {msg}", "danger")
             return render_template('add_rescue_product.html', form_data=request.form, districts=sorted(list(TN_DISTRICT_COORDINATES.keys())))
 
-        flash("🌱 Rescue product published successfully! It is now visible to all buyers in real-time.", "success")
+        # Notify Seller (In-App + Email) & Active Buyers of new Rescue Product on Sale
+        create_notification(
+            g.user['id'],
+            f"🌱 Rescue Product Live for Sale: {product_name}",
+            f"Your {quantity} kg of {product_name} at ₹{rescue_price}/kg is live on FarmFresh Rescue Market!",
+            "success",
+            url_for('rescue_product_detail', product_id=pid)
+        )
+        try:
+            email_service.send_product_listed_for_sale_email(
+                farmer_email=g.user.get('email', ''),
+                farmer_name=g.user.get('name', 'Farmer'),
+                crop_name=product_name,
+                category=category,
+                quantity=float(quantity or 0),
+                unit='kg',
+                price_per_unit=float(rescue_price or 0),
+                district=district,
+                product_url=request.host_url.rstrip('/') + url_for('rescue_product_detail', product_id=pid),
+                is_rescue=True
+            )
+            conn_b = get_db()
+            buyers = conn_b.cursor().execute(
+                "SELECT id FROM users WHERE role = 'buyer' AND is_active = 1 ORDER BY CASE WHEN LOWER(COALESCE(district, '')) = LOWER(?) THEN 0 ELSE 1 END, id DESC LIMIT 10",
+                (district,)
+            ).fetchall()
+            conn_b.close()
+            for b in buyers:
+                create_notification(
+                    b['id'],
+                    f"🔥 New Farm Product on Sale: {product_name}",
+                    f"Farmer {g.user['name']} listed {quantity} kg of {product_name} in {district} at rescue price ₹{rescue_price}/kg!",
+                    "alert",
+                    url_for('rescue_product_detail', product_id=pid)
+                )
+        except Exception as rp_err:
+            print(f"[Rescue Sale Notify Notice] {rp_err}")
+
+        flash("🌱 Rescue product published for sale! Confirmation sent & nearby buyers have been notified.", "success")
         return redirect(url_for('rescue_product_detail', product_id=pid))
 
     return render_template('add_rescue_product.html', districts=sorted(list(TN_DISTRICT_COORDINATES.keys())))
