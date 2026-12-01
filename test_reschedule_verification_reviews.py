@@ -296,24 +296,38 @@ class TestRescheduleVerificationReviews(unittest.TestCase):
         self.assertEqual(float(farmer_updated['seller_rating']), 4.0)
 
     def test_04_razorpay_order_and_simulation(self):
-        """Test Razorpay order creation and signature validation fallback."""
-        order_res = create_razorpay_order(
-            amount_in_rupees=250.0,
-            receipt_id=f"rec_test_{self.suffix[:6]}",
-            notes={"test": "reschedule_verification_test"}
-        )
+        """Test Razorpay order creation and HMAC-SHA256 signature validation."""
+        import hmac, hashlib
+        from unittest.mock import patch, MagicMock
+        from razorpay_gateway import get_razorpay_key_secret
+
+        mock_client = MagicMock()
+        mock_client.order.create.return_value = {
+            'id': f'order_test_{self.suffix[:8]}',
+            'amount': 25000,
+            'currency': 'INR'
+        }
+        with patch('razorpay_gateway.get_razorpay_client', return_value=mock_client):
+            order_res = create_razorpay_order(
+                amount_in_rupees=250.0,
+                receipt_id=f"rec_test_{self.suffix[:6]}",
+                notes={"test": "reschedule_verification_test"}
+            )
         self.assertTrue(order_res['success'])
         self.assertTrue('order_id' in order_res)
         self.assertGreaterEqual(order_res['amount'], 25000)
 
-        # Verify simulation signature
+        # Verify valid HMAC-SHA256 signature
         order_id = order_res['order_id']
+        payment_id = "pay_test_123456"
+        secret = get_razorpay_key_secret()
+        sig = hmac.new(secret.encode('utf-8'), f"{order_id}|{payment_id}".encode('utf-8'), hashlib.sha256).hexdigest()
         is_valid, reason = verify_razorpay_signature(
             razorpay_order_id=order_id,
-            razorpay_payment_id="pay_test_123456",
-            razorpay_signature="mock_sig_123456"
+            razorpay_payment_id=payment_id,
+            razorpay_signature=sig
         )
-        self.assertTrue(is_valid)
+        self.assertTrue(is_valid, reason)
 
     def test_05_update_buyer_review(self):
         """Test buyer review editing and authorization checks."""

@@ -556,12 +556,6 @@
         return;
       }
 
-      // If remote Razorpay API fell back to sandbox simulator (e.g. unactivated/offline test keys)
-      if (orderData.is_mock) {
-        openSimulationModal(orderData);
-        return;
-      }
-
       // Ensure official Razorpay SDK is loaded
       const sdkReady = await ensureRazorpaySDKLoaded();
       if (!sdkReady) {

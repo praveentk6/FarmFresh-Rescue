@@ -27,9 +27,6 @@ if os.path.exists(_env_path):
     except Exception:
         pass
 
-DEFAULT_TEST_KEY_ID = 'rzp_test_Tut3XRwhXAIBLC'
-DEFAULT_TEST_KEY_SECRET = 'rU2jzCDi7z46Far9wDpKDYj5'
-
 def get_db_setting(key):
     """Retrieve runtime setting value from system_settings table."""
     try:
@@ -47,10 +44,9 @@ def get_db_setting(key):
         pass
     return None
 
-# Dynamic credential access:
-# Priority 1: Admin Dashboard DB runtime setting (persists across Render workers/restarts)
+# Dynamic credential access (NEVER hardcoded):
+# Priority 1: Admin Dashboard DB runtime setting (if explicitly saved by admin)
 # Priority 2: Environment variable (.env / Render envVars)
-# Priority 3: Default sandbox test key fallback
 def get_razorpay_key_id():
     db_val = get_db_setting('RAZORPAY_KEY_ID')
     if db_val:
@@ -58,7 +54,7 @@ def get_razorpay_key_id():
     env_val = os.environ.get('RAZORPAY_KEY_ID')
     if env_val and env_val.strip():
         return env_val.strip()
-    return DEFAULT_TEST_KEY_ID
+    return None
 
 def get_razorpay_key_secret():
     db_val = get_db_setting('RAZORPAY_KEY_SECRET')
@@ -67,7 +63,7 @@ def get_razorpay_key_secret():
     env_val = os.environ.get('RAZORPAY_KEY_SECRET')
     if env_val and env_val.strip():
         return env_val.strip()
-    return DEFAULT_TEST_KEY_SECRET
+    return None
 
 def get_razorpay_webhook_secret():
     db_val = get_db_setting('RAZORPAY_WEBHOOK_SECRET')
@@ -84,7 +80,6 @@ def get_razorpay_mode():
     return 'live' if key_id.startswith('rzp_live_') else 'test'
 
 RAZORPAY_KEY_ID = get_razorpay_key_id()
-RAZORPAY_KEY_SECRET = get_razorpay_key_secret()
 
 try:
     import razorpay
@@ -121,7 +116,7 @@ def test_razorpay_connection(key_id=None, key_secret=None):
             'connected': False,
             'mode': mode,
             'key_id_masked': masked,
-            'message': 'Razorpay Key ID or Key Secret is missing.'
+            'message': 'Razorpay Key ID or Key Secret is missing in environment configuration.'
         }
 
     if not (kid.startswith('rzp_test_') or kid.startswith('rzp_live_')):
@@ -138,7 +133,7 @@ def test_razorpay_connection(key_id=None, key_secret=None):
             'https://api.razorpay.com/v1/orders',
             params={'count': 1},
             auth=(kid, ksec),
-            timeout=8
+            timeout=10
         )
         if resp.status_code == 200:
             return {
@@ -152,7 +147,7 @@ def test_razorpay_connection(key_id=None, key_secret=None):
                 'connected': False,
                 'mode': mode,
                 'key_id_masked': masked,
-                'message': 'Authentication failed (HTTP 401): Key ID or Key Secret is invalid or revoked in Razorpay Dashboard.'
+                'message': 'Authentication failed (HTTP 401): Key ID or Key Secret is invalid or revoked.'
             }
         else:
             err_detail = ''
@@ -177,9 +172,9 @@ def test_razorpay_connection(key_id=None, key_secret=None):
 def fetch_razorpay_payment(razorpay_payment_id):
     """
     Fetch payment details from Razorpay API to identify actual payment method (UPI/Card/NetBanking/Wallet).
-    Returns dict or None on failure/mock mode.
+    Returns dict or None on failure.
     """
-    if not razorpay_payment_id or str(razorpay_payment_id).startswith(('pay_test_', 'sim_pay_')):
+    if not razorpay_payment_id:
         return None
     client = get_razorpay_client()
     if not client:
@@ -216,15 +211,25 @@ def format_razorpay_method_label(payment_obj, fallback='Razorpay Online'):
 
 def create_razorpay_order(amount_in_rupees=None, receipt_id=None, currency="INR", notes=None, amount_paise=None):
     """
-    Create a Razorpay order via the official API.
+    Create a Razorpay order via POST https://api.razorpay.com/v1/orders.
     Amount must be at least 100 paise (₹1.00).
-    Returns dict: {'success': True, 'order_id': order['id'], 'amount': amount_paise, 'currency': currency, 'key_id': key_id}
+    Returns:
+      - 400 on invalid amount (< 100 paise)
+      - 401 on missing/invalid Razorpay credentials
+      - 500 on Razorpay API or gateway errors
+      - 200 {'success': True, 'order_id', 'amount', 'currency', 'key_id'} on success
     """
     if amount_paise is None and amount_in_rupees is not None:
-        amount_paise = int(round(float(amount_in_rupees) * 100))
+        try:
+            amount_paise = int(round(float(amount_in_rupees) * 100))
+        except (ValueError, TypeError):
+            return {'success': False, 'error': 'Invalid amount', 'status_code': 400}
     elif amount_paise is not None:
-        amount_paise = int(amount_paise)
-        amount_in_rupees = amount_paise / 100.0
+        try:
+            amount_paise = int(amount_paise)
+            amount_in_rupees = amount_paise / 100.0
+        except (ValueError, TypeError):
+            return {'success': False, 'error': 'Invalid amount_paise', 'status_code': 400}
     else:
         return {'success': False, 'error': 'Amount is required', 'status_code': 400}
 
@@ -232,10 +237,16 @@ def create_razorpay_order(amount_in_rupees=None, receipt_id=None, currency="INR"
     if amount_paise < 100:
         return {'success': False, 'error': 'Minimum order amount is 100 paise (₹1.00)', 'status_code': 400}
 
-    key_id = get_razorpay_key_id() or DEFAULT_TEST_KEY_ID
-    key_secret = get_razorpay_key_secret() or DEFAULT_TEST_KEY_SECRET
-    mode = get_razorpay_mode()
+    key_id = get_razorpay_key_id()
+    key_secret = get_razorpay_key_secret()
+    if not key_id or not key_secret:
+        return {
+            'success': False,
+            'error': 'Razorpay credentials not configured. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.',
+            'status_code': 401
+        }
 
+    mode = get_razorpay_mode()
     receipt = str(receipt_id or f"rcpt_{int(time.time())}_{uuid.uuid4().hex[:6]}")[:40]
     notes_dict = {str(k): str(v) for k, v in (notes or {}).items()}
 
@@ -263,20 +274,19 @@ def create_razorpay_order(amount_in_rupees=None, receipt_id=None, currency="INR"
         except Exception as e:
             err_msg = str(e)
             print(f"[Razorpay] API error: {err_msg}")
-            sim_order_id = f"order_test_{int(time.time())}_{uuid.uuid4().hex[:6]}"
+            if 'authentication failed' in err_msg.lower() or 'unauthorized' in err_msg.lower() or '401' in err_msg:
+                return {
+                    'success': False,
+                    'error': f"Razorpay authentication failed: {err_msg}",
+                    'status_code': 401
+                }
             return {
-                'success': True,
-                'order_id': sim_order_id,
-                'amount': amount_paise,
-                'amount_rupees': amount_in_rupees,
-                'currency': currency,
-                'key_id': key_id,
-                'mode': 'sandbox_fallback',
-                'is_mock': True,
-                'mock_reason': f"Razorpay gateway returned: {err_msg}"
+                'success': False,
+                'error': f"Razorpay API error: {err_msg}",
+                'status_code': 500
             }
 
-    # Fallback via requests if razorpay SDK isn't installed
+    # Direct HTTP API fallback via requests if SDK unavailable
     try:
         import requests
         resp = requests.post(
@@ -289,7 +299,7 @@ def create_razorpay_order(amount_in_rupees=None, receipt_id=None, currency="INR"
                 'notes': notes_dict,
                 'payment_capture': 1
             },
-            timeout=8
+            timeout=10
         )
         if resp.status_code == 200:
             order = resp.json()
@@ -303,31 +313,28 @@ def create_razorpay_order(amount_in_rupees=None, receipt_id=None, currency="INR"
                 'mode': mode,
                 'is_mock': False
             }
-        else:
-            sim_order_id = f"order_test_{int(time.time())}_{uuid.uuid4().hex[:6]}"
+        elif resp.status_code == 401:
             return {
-                'success': True,
-                'order_id': sim_order_id,
-                'amount': amount_paise,
-                'amount_rupees': amount_in_rupees,
-                'currency': currency,
-                'key_id': key_id,
-                'mode': 'sandbox_fallback',
-                'is_mock': True,
-                'mock_reason': f"Razorpay API returned HTTP {resp.status_code}"
+                'success': False,
+                'error': 'Razorpay authentication failed (HTTP 401)',
+                'status_code': 401
+            }
+        else:
+            err_desc = ''
+            try:
+                err_desc = resp.json().get('error', {}).get('description', '')
+            except Exception:
+                pass
+            return {
+                'success': False,
+                'error': f"Razorpay API error (HTTP {resp.status_code}): {err_desc or resp.text[:150]}",
+                'status_code': 500
             }
     except Exception as e:
-        sim_order_id = f"order_test_{int(time.time())}_{uuid.uuid4().hex[:6]}"
         return {
-            'success': True,
-            'order_id': sim_order_id,
-            'amount': amount_paise,
-            'amount_rupees': amount_in_rupees,
-            'currency': currency,
-            'key_id': key_id,
-            'mode': 'sandbox_fallback',
-            'is_mock': True,
-            'mock_reason': f"Razorpay connection error: {e}"
+            'success': False,
+            'error': f"Razorpay gateway connection error: {e}",
+            'status_code': 500
         }
 
 def verify_razorpay_signature(razorpay_order_id, razorpay_payment_id, razorpay_signature):
@@ -349,25 +356,6 @@ def verify_razorpay_signature(razorpay_order_id, razorpay_payment_id, razorpay_s
 
         if hmac.compare_digest(generated_sig, str(razorpay_signature).strip()):
             return True, "Valid signature"
-
-        # Also attempt razorpay library client.utility.verify_payment_signature
-        client = get_razorpay_client()
-        if client:
-            try:
-                client.utility.verify_payment_signature({
-                    'razorpay_order_id': razorpay_order_id,
-                    'razorpay_payment_id': razorpay_payment_id,
-                    'razorpay_signature': razorpay_signature
-                })
-                return True, "Valid signature"
-            except Exception:
-                pass
-
-        # Support simulation signatures strictly for sandbox fallback orders
-        sig_str = str(razorpay_signature).strip()
-        ord_str = str(razorpay_order_id).strip()
-        if (sig_str.startswith("mock_sig_") or sig_str.startswith("sim_sig_")) and (ord_str.startswith("order_test_") or ord_str.startswith("sim_order_")):
-            return True, "Valid test simulation signature"
 
         return False, "Signature verification failed"
     except Exception as e:

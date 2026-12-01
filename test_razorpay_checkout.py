@@ -14,11 +14,14 @@ class TestRazorpayCheckoutIntegration(unittest.TestCase):
         self.client = self.app.test_client()
 
     def test_environment_variables_loaded(self):
-        """Verify environment variables are loaded and not hardcoded."""
+        """Verify environment variables are loaded from .env and not hardcoded."""
         key_id = get_razorpay_key_id()
         key_secret = get_razorpay_key_secret()
-        self.assertEqual(key_id, "rzp_test_Tut3XRwhXAIBLC")
-        self.assertEqual(key_secret, "rU2jzCDi7z46Far9wDpKDYj5")
+        self.assertIsNotNone(key_id)
+        self.assertIsNotNone(key_secret)
+        self.assertTrue(key_id.startswith("rzp_test_") or key_id.startswith("rzp_live_"))
+        self.assertEqual(key_id, os.environ.get("RAZORPAY_KEY_ID"))
+        self.assertEqual(key_secret, os.environ.get("RAZORPAY_KEY_SECRET"))
 
     def test_create_order_minimum_amount_validation(self):
         """Validate amount >= 100 paise. Less than 100 must return 400."""
@@ -61,7 +64,37 @@ class TestRazorpayCheckoutIntegration(unittest.TestCase):
         self.assertTrue(data['order_id'].startswith("order_"))
         self.assertEqual(data['amount'], 50000)
         self.assertEqual(data['currency'], "INR")
-        self.assertEqual(data['key_id'], "rzp_test_Tut3XRwhXAIBLC")
+        self.assertEqual(data['key_id'], get_razorpay_key_id())
+
+    @patch('razorpay_gateway.get_razorpay_client')
+    def test_create_order_auth_failure_returns_401(self, mock_client_getter):
+        """Razorpay auth failure must return HTTP 401."""
+        mock_client = MagicMock()
+        mock_client.order.create.side_effect = Exception("Authentication failed")
+        mock_client_getter.return_value = mock_client
+
+        payload = {"amount": 50000, "currency": "INR", "receipt": "test_rcpt_auth"}
+        response = self.client.post('/api/create-order',
+                                    data=json.dumps(payload),
+                                    content_type='application/json')
+        self.assertEqual(response.status_code, 401)
+        data = json.loads(response.data)
+        self.assertFalse(data.get('success'))
+
+    @patch('razorpay_gateway.get_razorpay_client')
+    def test_create_order_api_error_returns_500(self, mock_client_getter):
+        """Razorpay gateway/API error must return HTTP 500."""
+        mock_client = MagicMock()
+        mock_client.order.create.side_effect = Exception("Gateway timeout")
+        mock_client_getter.return_value = mock_client
+
+        payload = {"amount": 50000, "currency": "INR", "receipt": "test_rcpt_err"}
+        response = self.client.post('/api/create-order',
+                                    data=json.dumps(payload),
+                                    content_type='application/json')
+        self.assertEqual(response.status_code, 500)
+        data = json.loads(response.data)
+        self.assertFalse(data.get('success'))
 
     def test_verify_payment_missing_fields(self):
         """Verify endpoint returns 400 when required fields are missing."""

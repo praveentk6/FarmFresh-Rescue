@@ -4063,8 +4063,8 @@ def admin_dashboard():
         verification_stats=get_verification_stats(),
         buyer_reviews=get_all_buyer_reviews(),
         razorpay_key_id=get_razorpay_key_id(),
-        razorpay_key_secret=get_razorpay_key_secret(),
-        razorpay_webhook_secret=get_razorpay_webhook_secret(),
+        razorpay_secret_configured=bool(get_razorpay_key_secret()),
+        razorpay_webhook_configured=bool(get_razorpay_webhook_secret()),
         razorpay_mode=get_razorpay_mode()
     )
 
@@ -4076,7 +4076,8 @@ def admin_save_razorpay_config():
     key_secret = request.form.get('razorpay_key_secret', '').strip()
     webhook_secret = request.form.get('razorpay_webhook_secret', '').strip()
 
-    if not key_id or not key_secret:
+    effective_secret = key_secret or (get_razorpay_key_secret() or '')
+    if not key_id or not effective_secret:
         flash("Both Razorpay Key ID and Key Secret are required.", "danger")
         return redirect(url_for('admin_dashboard') + '#payments')
 
@@ -4086,15 +4087,17 @@ def admin_save_razorpay_config():
 
     from email_service import set_system_setting
     set_system_setting('RAZORPAY_KEY_ID', key_id)
-    set_system_setting('RAZORPAY_KEY_SECRET', key_secret)
     os.environ['RAZORPAY_KEY_ID'] = key_id
-    os.environ['RAZORPAY_KEY_SECRET'] = key_secret
+
+    if key_secret:
+        set_system_setting('RAZORPAY_KEY_SECRET', key_secret)
+        os.environ['RAZORPAY_KEY_SECRET'] = key_secret
 
     if webhook_secret:
         set_system_setting('RAZORPAY_WEBHOOK_SECRET', webhook_secret)
         os.environ['RAZORPAY_WEBHOOK_SECRET'] = webhook_secret
 
-    conn_check = test_razorpay_connection(key_id, key_secret)
+    conn_check = test_razorpay_connection(key_id, effective_secret)
     if conn_check['connected']:
         flash(f"✅ Razorpay credentials saved & verified! {conn_check['message']}", "success")
     else:

@@ -1100,11 +1100,11 @@
             </div>
             <div>
               <label class="form-label" style="font-size: 0.8rem; font-weight: 600; color: #334155; margin-bottom: 0.25rem; display: block;">RAZORPAY_KEY_SECRET</label>
-              <input type="password" id="adminRazorpayKeySecret" name="razorpay_key_secret" class="form-control" value="{{ razorpay_key_secret or '' }}" placeholder="Enter secret key..." required style="font-family: monospace; font-size: 0.85rem;">
+              <input type="password" id="adminRazorpayKeySecret" name="razorpay_key_secret" class="form-control" value="" placeholder="{{ '•••••••• (Configured — leave blank to keep)' if razorpay_secret_configured else 'Enter secret key...' }}" {% if not razorpay_secret_configured %}required{% endif %} autocomplete="new-password" style="font-family: monospace; font-size: 0.85rem;">
             </div>
             <div>
               <label class="form-label" style="font-size: 0.8rem; font-weight: 600; color: #334155; margin-bottom: 0.25rem; display: block;">WEBHOOK_SECRET (Optional)</label>
-              <input type="password" name="razorpay_webhook_secret" class="form-control" value="{{ razorpay_webhook_secret or '' }}" placeholder="Optional webhook secret" style="font-family: monospace; font-size: 0.85rem;">
+              <input type="password" name="razorpay_webhook_secret" class="form-control" value="" placeholder="{{ '•••••••• (Configured)' if razorpay_webhook_configured else 'Optional webhook secret' }}" autocomplete="new-password" style="font-family: monospace; font-size: 0.85rem;">
             </div>
             <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
               <button type="submit" class="btn btn-primary" style="padding: 0.55rem 1rem; font-size: 0.85rem; font-weight: 700;">
