@@ -148,14 +148,17 @@
               {% set days_old, age_label = calculate_listing_age(item['created_at']) %}
               <div class="card-age-tag">Listed {{ age_label }}</div>
 
-              {% if item['photo'] %}
-                <img src="{{ url_for('static', filename='uploads/' ~ item['photo']) }}" alt="{{ item['crop_name'] }}" class="card-img" loading="lazy">
-              {% else %}
-                <div class="card-img-placeholder">
-                  {% if item['category'] == 'Fruits' %}🥥{% elif item['category'] == 'Flowers' %}🌸{% elif item['category'] == 'Grains & Pulses' %}🌾{% else %}🥦{% endif %}
-                  <span class="placeholder-text">{{ item['category'] }}</span>
-                </div>
+              {% if item['original_price'] and item['original_price'] > item['price_per_unit'] %}
+                {% set disc_pct = (((item['original_price'] - item['price_per_unit']) / item['original_price']) * 100)|round|int %}
+                {% if disc_pct > 0 %}
+                  <div style="position: absolute; bottom: 0.75rem; left: 0.75rem; z-index: 5; background: #16a34a; color: #ffffff; font-size: 0.72rem; font-weight: 800; padding: 0.22rem 0.55rem; border-radius: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.2);">
+                    SAVE {{ disc_pct }}%
+                  </div>
+                {% endif %}
               {% endif %}
+
+              {% set real_photo = item['photo'] or resolve_crop_photo(item['crop_name'], item['category']) %}
+              <img src="{{ url_for('static', filename='uploads/' ~ real_photo) }}" alt="{{ item['crop_name'] }}" class="card-img" loading="lazy" onerror="this.onerror=null; this.src='/static/uploads/{{ resolve_crop_photo(item['crop_name'], item['category']) }}';">
             </div>
 
             <div class="card-body">
@@ -191,14 +194,19 @@
                 <span>PIN: {{ item['pin_code'] }}</span>
               </div>
 
-              <div class="card-farmer-info">
+              <div class="card-farmer-info" style="gap: 0.45rem; flex-wrap: wrap;">
                 <div class="farmer-avatar-name">
                   <div class="farmer-avatar">{{ item['farmer_name'][0] }}</div>
                   <div class="farmer-name">{{ item['farmer_name'] }}</div>
                 </div>
-                <a href="{{ url_for('listing_detail', listing_id=item['id']) }}" class="btn btn-accent btn-sm">
-                  Contact Farmer
-                </a>
+                <div style="display: flex; gap: 0.35rem;">
+                  <a href="{{ url_for('checkout_direct', listing_id=item['id']) }}" class="btn btn-primary btn-sm" style="background: #16a34a; border-color: #16a34a; font-weight: 700;">
+                    🛒 Rescue Now
+                  </a>
+                  <a href="{{ url_for('listing_detail', listing_id=item['id']) }}" class="btn btn-accent btn-sm">
+                    Details
+                  </a>
+                </div>
               </div>
             </div>
           </div>
@@ -248,14 +256,8 @@
             {% set days_old, age_label = calculate_listing_age(item['created_at']) %}
             <div class="card-age-tag">{{ age_label }}</div>
 
-            {% if item['photo'] %}
-              <img src="{{ url_for('static', filename='uploads/' ~ item['photo']) }}" alt="{{ item['crop_name'] }}" class="card-img" loading="lazy">
-            {% else %}
-              <div class="card-img-placeholder">
-                {% if item['category'] == 'Fruits' %}🥥{% elif item['category'] == 'Flowers' %}🌸{% elif item['category'] == 'Grains & Pulses' %}🌾{% else %}🥦{% endif %}
-                <span class="placeholder-text">{{ item['category'] }}</span>
-              </div>
-            {% endif %}
+            {% set real_photo = item['photo'] or resolve_crop_photo(item['crop_name'], item['category']) %}
+            <img src="{{ url_for('static', filename='uploads/' ~ real_photo) }}" alt="{{ item['crop_name'] }}" class="card-img" loading="lazy" onerror="this.onerror=null; this.src='/static/uploads/{{ resolve_crop_photo(item['crop_name'], item['category']) }}';">
           </div>
 
           <div class="card-body">

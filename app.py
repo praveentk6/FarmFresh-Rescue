@@ -56,7 +56,7 @@ from database import (
     get_completed_transactions_for_review, get_buyer_reviews_submitted,
     get_all_buyer_reviews, delete_buyer_review,
     get_product_reviews, get_product_rating_summary, is_buyer_eligible_for_product_review,
-    get_seller_product_reviews_dashboard
+    get_seller_product_reviews_dashboard, resolve_crop_photo
 )
 import email_service
 from razorpay_gateway import (
@@ -375,6 +375,7 @@ def inject_global_template_vars():
         'calculate_listing_age': calculate_listing_age,
         'get_listing_urgency_info': get_listing_urgency_info,
         'is_needs_attention': is_needs_attention,
+        'resolve_crop_photo': resolve_crop_photo,
         'predict_freshness': predict_freshness,
         'recommend_smart_price': recommend_smart_price,
         'is_farmer_favorited': lambda f_id: is_farmer_favorited(g.user['id'], f_id) if g.user and g.user['role'] == 'buyer' else False,
@@ -554,13 +555,15 @@ def marketplace_home():
     cursor.execute("SELECT COALESCE(SUM(quantity), 0) FROM listings WHERE status = 'Sold'")
     total_qty_rescued = cursor.fetchone()[0]
 
-    # High-priority Urgent / Needs Attention produce
+    # High-priority Urgent / Needs Attention produce (real-image showcase)
     cursor.execute("""
         SELECT * FROM listings 
         WHERE status = 'Available' 
         AND ((julianday('now') - julianday(created_at)) >= 3 OR urgency_level = 'Urgent Sale')
-        ORDER BY (CASE WHEN urgency_level = 'Urgent Sale' THEN 0 ELSE 1 END), created_at ASC 
-        LIMIT 6
+        ORDER BY (CASE WHEN urgency_level = 'Urgent Sale' THEN 0 ELSE 1 END),
+                 (CASE WHEN photo IS NOT NULL AND photo != '' THEN 0 ELSE 1 END),
+                 id ASC
+        LIMIT 9
     """)
     urgent_listings = cursor.fetchall()
 
