@@ -345,7 +345,7 @@
                     🛒 Order Now
                   </a>
                 {% else %}
-                  <a href="{{ url_for('rescue_product_detail', product_id=item.id) }}" class="btn btn-primary" style="text-align: center; font-size: 0.82rem; padding: 0.5rem 0.4rem; border-radius: 8px; font-weight: 800; background: #16a34a;">
+                  <a href="{{ url_for('checkout_rescue_product', product_id=item.id) }}" class="btn btn-primary" style="text-align: center; font-size: 0.82rem; padding: 0.5rem 0.4rem; border-radius: 8px; font-weight: 800; background: #16a34a;">
                     🛒 Order Now
                   </a>
                 {% endif %}

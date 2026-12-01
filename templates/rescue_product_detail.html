@@ -176,10 +176,14 @@
               ✏️ Edit Product Details
             </a>
           {% else %}
-            <!-- Direct Purchase / Online Order Option -->
+            <!-- Direct Purchase / Online Order Option (Razorpay & COD) -->
             {% if product.listing_id %}
               <a href="{{ url_for('checkout_direct', listing_id=product.listing_id) }}" class="btn" style="background: #16a34a; color: white; padding: 0.85rem; font-size: 1.05rem; font-weight: 800; text-align: center; border-radius: 10px; text-decoration: none; box-shadow: 0 4px 15px rgba(22, 163, 74, 0.35);">
-                🛒 Order Now (Direct Checkout & Delivery)
+                🛒 Order Now (Razorpay & Direct Checkout)
+              </a>
+            {% else %}
+              <a href="{{ url_for('checkout_rescue_product', product_id=product.id) }}" class="btn" style="background: #16a34a; color: white; padding: 0.85rem; font-size: 1.05rem; font-weight: 800; text-align: center; border-radius: 10px; text-decoration: none; box-shadow: 0 4px 15px rgba(22, 163, 74, 0.35);">
+                🛒 Order Now (Razorpay & Direct Checkout)
               </a>
             {% endif %}
 

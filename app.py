@@ -22,6 +22,7 @@ from database import (
     save_quality_inspection, get_farmer_quality_inspections,
     log_ai_chat, update_order_lifecycle, get_order_timeline,
     create_payment_record, confirm_payment_record, confirm_cod_order,
+    mark_payment_failed, ensure_listing_for_rescue_product,
     request_payment_refund, process_admin_refund, get_buyer_payments,
     get_farmer_payments, get_admin_payments, get_payment_by_order_id,
     get_available_stock, reserve_listing_stock, get_market_prices,
@@ -61,7 +62,10 @@ import email_service
 from razorpay_gateway import (
     create_razorpay_order, verify_razorpay_signature,
     verify_webhook_signature, RAZORPAY_KEY_ID,
-    get_razorpay_key_id, get_razorpay_key_secret
+    get_razorpay_key_id, get_razorpay_key_secret,
+    get_razorpay_webhook_secret, get_razorpay_mode,
+    test_razorpay_connection, fetch_razorpay_payment,
+    format_razorpay_method_label
 )
 import auth_service
 from qr_generator import generate_qr_bytes
@@ -4059,7 +4063,9 @@ def admin_dashboard():
         verification_stats=get_verification_stats(),
         buyer_reviews=get_all_buyer_reviews(),
         razorpay_key_id=get_razorpay_key_id(),
-        razorpay_key_secret=get_razorpay_key_secret()
+        razorpay_key_secret=get_razorpay_key_secret(),
+        razorpay_webhook_secret=get_razorpay_webhook_secret(),
+        razorpay_mode=get_razorpay_mode()
     )
 
 @app.route('/admin/razorpay/save-config', methods=['POST'])
@@ -4068,10 +4074,15 @@ def admin_dashboard():
 def admin_save_razorpay_config():
     key_id = request.form.get('razorpay_key_id', '').strip()
     key_secret = request.form.get('razorpay_key_secret', '').strip()
+    webhook_secret = request.form.get('razorpay_webhook_secret', '').strip()
 
     if not key_id or not key_secret:
         flash("Both Razorpay Key ID and Key Secret are required.", "danger")
-        return redirect(url_for('admin_dashboard') + '#pane-payments')
+        return redirect(url_for('admin_dashboard') + '#payments')
+
+    if not (key_id.startswith('rzp_test_') or key_id.startswith('rzp_live_')):
+        flash("Invalid Razorpay Key ID format. Must start with rzp_test_ or rzp_live_.", "danger")
+        return redirect(url_for('admin_dashboard') + '#payments')
 
     from email_service import set_system_setting
     set_system_setting('RAZORPAY_KEY_ID', key_id)
@@ -4079,8 +4090,26 @@ def admin_save_razorpay_config():
     os.environ['RAZORPAY_KEY_ID'] = key_id
     os.environ['RAZORPAY_KEY_SECRET'] = key_secret
 
-    flash("Razorpay API credentials updated successfully!", "success")
-    return redirect(url_for('admin_dashboard') + '#pane-payments')
+    if webhook_secret:
+        set_system_setting('RAZORPAY_WEBHOOK_SECRET', webhook_secret)
+        os.environ['RAZORPAY_WEBHOOK_SECRET'] = webhook_secret
+
+    conn_check = test_razorpay_connection(key_id, key_secret)
+    if conn_check['connected']:
+        flash(f"✅ Razorpay credentials saved & verified! {conn_check['message']}", "success")
+    else:
+        flash(f"⚠️ Razorpay credentials saved, but live API verification failed: {conn_check['message']}", "warning")
+    return redirect(url_for('admin_dashboard') + '#payments')
+
+@app.route('/api/admin/razorpay/test', methods=['POST'])
+@login_required
+@admin_required
+def api_admin_test_razorpay():
+    data = request.get_json(silent=True) or {}
+    key_id = (data.get('razorpay_key_id') or '').strip() or None
+    key_secret = (data.get('razorpay_key_secret') or '').strip() or None
+    result = test_razorpay_connection(key_id, key_secret)
+    return jsonify(result), 200
 
 @app.route('/admin/toggle-user-status/<int:user_id>', methods=['POST'])
 @login_required
@@ -4424,6 +4453,11 @@ def checkout_order(order_id):
         flash("Unauthorized access to checkout.", "danger")
         return redirect(url_for('buyer_dashboard'))
 
+    # Prevent duplicate checkout on already paid orders
+    if order['payment_status'] == 'Paid':
+        flash("This order has already been paid! Showing your official invoice.", "info")
+        return redirect(url_for('view_invoice', order_id=order_id))
+
     available_stock = get_available_stock(order['listing_id'])
     subtotal = float(order['total_price'] or (order['requested_quantity'] * order['price_per_unit']))
     delivery_mode = 'delivery' if order['delivery_preference'] and 'Delivery' in order['delivery_preference'] else 'pickup'
@@ -4438,8 +4472,24 @@ def checkout_order(order_id):
         subtotal=subtotal,
         delivery_charges=delivery_charges,
         delivery_mode=delivery_mode,
-        total_amount=total_amount
+        total_amount=total_amount,
+        razorpay_key_id=get_razorpay_key_id(),
+        razorpay_mode=get_razorpay_mode()
     )
+
+@app.route('/checkout/rescue/<int:product_id>', methods=['GET', 'POST'])
+@login_required
+@role_required(['buyer', 'admin'])
+def checkout_rescue_product(product_id):
+    """Ensure a Rescue Market product has a linked listing and proceed straight to Razorpay checkout."""
+    listing_id = ensure_listing_for_rescue_product(product_id)
+    if not listing_id:
+        flash("This rescue product could not be prepared for checkout.", "danger")
+        return redirect(url_for('browse_rescue_products'))
+    qty = request.values.get('quantity')
+    if qty:
+        return redirect(url_for('checkout_direct', listing_id=listing_id, quantity=qty))
+    return redirect(url_for('checkout_direct', listing_id=listing_id))
 
 @app.route('/checkout/direct/<int:listing_id>', methods=['GET', 'POST'])
 @login_required
@@ -4546,35 +4596,78 @@ def api_create_payment_order():
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("""
-        SELECT e.*, l.price_per_unit, l.farmer_id, l.quantity as listing_qty
+        SELECT e.*, l.price_per_unit, l.farmer_id, l.quantity as listing_qty, l.crop_name
         FROM enquiries e
         JOIN listings l ON e.listing_id = l.id
         WHERE e.id = ?
     """, (order_id,))
     order = cursor.fetchone()
-    conn.close()
 
     if not order:
+        conn.close()
         return jsonify({'success': False, 'error': 'Order not found'}), 404
 
     if g.user['role'] != 'admin' and order['buyer_id'] != g.user['id']:
+        conn.close()
         return jsonify({'success': False, 'error': 'Unauthorized'}), 403
 
+    if order['payment_status'] == 'Paid':
+        conn.close()
+        return jsonify({
+            'success': False,
+            'error': 'This order is already paid.',
+            'redirect_url': url_for('view_invoice', order_id=order_id)
+        }), 400
+
     avail = get_available_stock(order['listing_id'])
-    if float(order['requested_quantity']) > avail:
+    req_qty = float(data.get('quantity') or order['requested_quantity'])
+    if req_qty <= 0:
+        conn.close()
+        return jsonify({'success': False, 'error': 'Order quantity must be greater than zero'}), 400
+    if req_qty > avail:
+        conn.close()
         return jsonify({'success': False, 'error': f"Only {avail:.1f} kg available in stock"}), 400
 
     delivery_charges = float(data.get('delivery_charges', order['delivery_charges'] or 0))
-    subtotal = float(order['total_price'] or (order['requested_quantity'] * order['price_per_unit']))
-    total_amount = subtotal + delivery_charges
+    delivery_address = (data.get('delivery_address') or order['delivery_address'] or '').strip()
+    delivery_mode = (data.get('delivery_mode') or ('delivery' if delivery_charges > 0 else 'pickup')).strip().lower()
+    delivery_pref = 'Agri-Logistics Delivery' if delivery_mode == 'delivery' or delivery_charges > 0 else 'Direct Farmgate Pickup'
+
+    # Recompute subtotal if quantity was adjusted on checkout, otherwise preserve negotiated total_price
+    if data.get('quantity') is not None:
+        subtotal = round(req_qty * float(order['price_per_unit']), 2)
+    else:
+        subtotal = float(order['total_price'] or (req_qty * float(order['price_per_unit'])))
+    total_amount = round(subtotal + delivery_charges, 2)
 
     if total_amount < 1.0:
+        conn.close()
         return jsonify({'success': False, 'error': 'Minimum order amount is 100 paise (₹1.00)'}), 400
+
+    # Sync updated delivery details, quantity & totals onto enquiries before creating Razorpay order
+    now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    cursor.execute("""
+        UPDATE enquiries
+        SET requested_quantity = ?,
+            total_price = ?,
+            delivery_charges = ?,
+            delivery_address = ?,
+            delivery_preference = ?,
+            payment_method = 'Online',
+            updated_at = ?
+        WHERE id = ?
+    """, (req_qty, subtotal, delivery_charges, delivery_address, delivery_pref, now_str, order_id))
+    conn.commit()
+    conn.close()
 
     rzp_res = create_razorpay_order(
         amount_in_rupees=total_amount,
-        receipt_id=f"rec_ord_{order_id}",
-        notes={'order_id': order_id, 'buyer_id': order['buyer_id']}
+        receipt_id=f"rec_ord_{order_id}_{int(datetime.now().timestamp())}",
+        notes={
+            'order_id': str(order_id),
+            'buyer_id': str(order['buyer_id']),
+            'crop': str(order['crop_name'])[:60]
+        }
     )
 
     if not rzp_res['success']:
@@ -4602,7 +4695,9 @@ def api_create_payment_order():
         'amount_rupees': total_amount,
         'currency': rzp_res['currency'],
         'transaction_id': rec_res.get('transaction_id'),
-        'is_mock': rzp_res.get('is_mock', False)
+        'mode': rzp_res.get('mode', get_razorpay_mode()),
+        'is_mock': rzp_res.get('is_mock', False),
+        'mock_reason': rzp_res.get('mock_reason')
     }), 200
 
 @app.route('/api/verify-payment', methods=['POST'])
@@ -4631,6 +4726,12 @@ def api_verify_payment():
             'error': f"Signature verification failed: {reason}"
         }), 400
 
+    # Enrich payment channel label from Razorpay API when a live/test Razorpay payment ID is used
+    if method == 'Razorpay Online':
+        rzp_payment_obj = fetch_razorpay_payment(rzp_payment_id)
+        if rzp_payment_obj:
+            method = format_razorpay_method_label(rzp_payment_obj, fallback='Razorpay Online')
+
     # If linked to a marketplace order, update payment record in DB
     txn_or_err = transaction_id or rzp_order_id
     if order_id or transaction_id:
@@ -4638,10 +4739,18 @@ def api_verify_payment():
             transaction_id=transaction_id or rzp_order_id,
             razorpay_payment_id=rzp_payment_id,
             razorpay_signature=rzp_signature,
-            payment_method=method
+            payment_method=method,
+            razorpay_order_id=rzp_order_id,
+            order_id=order_id
         )
-        if success:
-            txn_or_err = txn_res
+        if not success:
+            return jsonify({
+                'success': False,
+                'error': f"Payment verified by gateway but failed to record order settlement: {txn_res}"
+            }), 400
+
+        txn_or_err = txn_res
+        if order_id:
             conn = get_db()
             cursor = conn.cursor()
             cursor.execute("""
@@ -4656,14 +4765,14 @@ def api_verify_payment():
                 create_notification(
                     user_id=ord_info['farmer_id'],
                     title="💰 Payment Confirmed for Your Produce!",
-                    message=f"Buyer {ord_info['buyer_name']} has completed payment for {ord_info['requested_quantity']} kg of {ord_info['crop_name']}. Please pack for handover.",
+                    message=f"Buyer {ord_info['buyer_name']} has completed payment ({method}) for {ord_info['requested_quantity']} kg of {ord_info['crop_name']}. Please pack for handover.",
                     notif_type='order',
                     link=url_for('farmer_dashboard')
                 )
                 create_notification(
                     user_id=ord_info['buyer_id'],
                     title="✓ Payment Successful & Order Confirmed",
-                    message=f"Your payment for {ord_info['requested_quantity']} kg of {ord_info['crop_name']} has been cleared. Invoice #{txn_or_err} generated.",
+                    message=f"Your payment via {method} for {ord_info['requested_quantity']} kg of {ord_info['crop_name']} has been cleared. Invoice #{txn_or_err} generated.",
                     notif_type='order',
                     link=url_for('view_invoice', order_id=order_id)
                 )
@@ -4671,11 +4780,76 @@ def api_verify_payment():
     return jsonify({
         'success': True,
         'message': 'Payment verified successfully',
+        'payment_method': method,
         'razorpay_payment_id': rzp_payment_id,
         'razorpay_order_id': rzp_order_id,
         'transaction_id': txn_or_err,
         'redirect_url': url_for('view_invoice', order_id=order_id) if order_id else None
     }), 200
+
+@app.route('/api/payment/failed', methods=['POST'])
+def api_record_payment_failed():
+    """Record a failed Razorpay checkout attempt so admin analytics & buyer status stay accurate."""
+    data = request.get_json(silent=True) or {}
+    order_id = data.get('order_id')
+    transaction_id = data.get('transaction_id')
+    rzp_order_id = data.get('razorpay_order_id')
+    reason = (data.get('reason') or 'Payment failed or declined at Razorpay gateway').strip()
+
+    ok, msg = mark_payment_failed(
+        transaction_id=transaction_id,
+        razorpay_order_id=rzp_order_id,
+        order_id=order_id,
+        reason=reason
+    )
+    return jsonify({'success': ok, 'message': msg}), 200 if ok else 400
+
+@app.route('/api/razorpay/webhook', methods=['POST'])
+def api_razorpay_webhook():
+    """
+    Razorpay Server-to-Server Webhook Endpoint.
+    Configure in Razorpay Dashboard -> Webhooks -> https://<your-domain>/api/razorpay/webhook
+    Handles payment.captured and payment.failed idempotently.
+    """
+    raw_body = request.get_data()
+    signature = request.headers.get('X-Razorpay-Signature', '')
+
+    if not verify_webhook_signature(raw_body, signature):
+        return jsonify({'success': False, 'error': 'Invalid webhook signature'}), 400
+
+    try:
+        event_data = json.loads(raw_body.decode('utf-8'))
+    except Exception:
+        return jsonify({'success': False, 'error': 'Invalid JSON payload'}), 400
+
+    event_type = event_data.get('event', '')
+    payment_entity = (event_data.get('payload') or {}).get('payment', {}).get('entity', {})
+    rzp_order_id = payment_entity.get('order_id')
+    rzp_payment_id = payment_entity.get('id')
+    notes = payment_entity.get('notes') or {}
+    note_order_id = notes.get('order_id')
+
+    if event_type in ('payment.captured', 'order.paid') and rzp_order_id:
+        method_label = format_razorpay_method_label(payment_entity, fallback='Razorpay Online')
+        ok, txn_id = confirm_payment_record(
+            transaction_id=rzp_order_id,
+            razorpay_payment_id=rzp_payment_id,
+            payment_method=method_label,
+            razorpay_order_id=rzp_order_id,
+            order_id=int(note_order_id) if str(note_order_id).isdigit() else None
+        )
+        return jsonify({'success': ok, 'event': event_type, 'transaction_id': txn_id}), 200
+
+    if event_type == 'payment.failed' and rzp_order_id:
+        err_desc = payment_entity.get('error_description') or payment_entity.get('error_reason') or 'Payment failed'
+        ok, msg = mark_payment_failed(
+            razorpay_order_id=rzp_order_id,
+            order_id=int(note_order_id) if str(note_order_id).isdigit() else None,
+            reason=err_desc
+        )
+        return jsonify({'success': ok, 'event': event_type, 'message': msg}), 200
+
+    return jsonify({'success': True, 'event': event_type, 'ignored': True}), 200
 
 @app.route('/api/payment/cod', methods=['POST'])
 @login_required
@@ -4688,12 +4862,30 @@ def api_confirm_cod():
     if not order_id:
         return jsonify({'success': False, 'error': 'Missing order_id'}), 400
 
-    if delivery_address:
-        conn = get_db()
-        cursor = conn.cursor()
-        cursor.execute("UPDATE enquiries SET delivery_address = ? WHERE id = ?", (delivery_address, order_id))
-        conn.commit()
-        conn.close()
+    req_qty = data.get('quantity')
+    delivery_pref = 'Agri-Logistics Delivery' if delivery_charges > 0 else 'Direct Farmgate Pickup'
+    conn = get_db()
+    cursor = conn.cursor()
+    if req_qty is not None:
+        cursor.execute("""
+            SELECT e.listing_id, l.price_per_unit
+            FROM enquiries e JOIN listings l ON e.listing_id = l.id
+            WHERE e.id = ?
+        """, (order_id,))
+        row = cursor.fetchone()
+        if row:
+            qty_val = float(req_qty)
+            subtotal_val = round(qty_val * float(row['price_per_unit']), 2)
+            cursor.execute("""
+                UPDATE enquiries
+                SET requested_quantity = ?, total_price = ?, delivery_charges = ?,
+                    delivery_preference = ?, delivery_address = COALESCE(?, delivery_address)
+                WHERE id = ?
+            """, (qty_val, subtotal_val, delivery_charges, delivery_pref, delivery_address or None, order_id))
+    elif delivery_address:
+        cursor.execute("UPDATE enquiries SET delivery_address = ?, delivery_preference = ? WHERE id = ?", (delivery_address, delivery_pref, order_id))
+    conn.commit()
+    conn.close()
 
     success, txn_or_err = confirm_cod_order(order_id, delivery_charges)
     if not success:

@@ -110,5 +110,115 @@ class TestRazorpayCheckoutIntegration(unittest.TestCase):
         self.assertTrue(data.get('success'))
         self.assertEqual(data.get('message'), "Payment verified successfully")
 
+    def test_webhook_rejects_invalid_signature(self):
+        """Webhook endpoint must reject requests with invalid X-Razorpay-Signature."""
+        payload = json.dumps({"event": "payment.captured", "payload": {}}).encode('utf-8')
+        response = self.client.post(
+            '/api/razorpay/webhook',
+            data=payload,
+            content_type='application/json',
+            headers={'X-Razorpay-Signature': 'bad_sig_000'}
+        )
+        self.assertEqual(response.status_code, 400)
+        data = json.loads(response.data)
+        self.assertFalse(data.get('success'))
+
+    def test_webhook_valid_payment_captured_and_failed(self):
+        """Webhook endpoint validates HMAC-SHA256 signature and processes payment events."""
+        from razorpay_gateway import get_razorpay_webhook_secret
+        secret = get_razorpay_webhook_secret()
+        body_dict = {
+            "event": "payment.captured",
+            "payload": {
+                "payment": {
+                    "entity": {
+                        "id": "pay_webhook_001",
+                        "order_id": "order_nonexistent_wh_001",
+                        "method": "upi",
+                        "vpa": "buyer@upi"
+                    }
+                }
+            }
+        }
+        raw = json.dumps(body_dict).encode('utf-8')
+        sig = hmac.new(secret.encode('utf-8'), raw, hashlib.sha256).hexdigest()
+        response = self.client.post(
+            '/api/razorpay/webhook',
+            data=raw,
+            content_type='application/json',
+            headers={'X-Razorpay-Signature': sig}
+        )
+        self.assertEqual(response.status_code, 200)
+        data = json.loads(response.data)
+        self.assertEqual(data.get('event'), 'payment.captured')
+
+    @patch('razorpay_gateway.get_razorpay_client')
+    def test_marketplace_order_delivery_persistence_and_failure_recording(self, mock_client_getter):
+        """Verify delivery details persist on /api/create-order and /api/payment/failed marks Failed."""
+        from database import get_db
+        mock_client = MagicMock()
+        mock_client.order.create.return_value = {
+            'id': 'order_fail_track_001',
+            'amount': 24000,
+            'currency': 'INR'
+        }
+        mock_client_getter.return_value = mock_client
+
+        db = get_db()
+        buyer = db.execute("SELECT id, name, phone, email FROM users WHERE role='buyer' LIMIT 1").fetchone()
+        listing = db.execute("SELECT id, price_per_unit FROM listings WHERE status='Available' AND quantity >= 10 LIMIT 1").fetchone()
+        self.assertIsNotNone(buyer)
+        self.assertIsNotNone(listing)
+
+        cur = db.cursor()
+        cur.execute("""
+            INSERT INTO enquiries (
+                listing_id, buyer_id, buyer_name, buyer_phone, buyer_email,
+                offered_price, requested_quantity, delivery_preference,
+                total_price, delivery_charges, delivery_address, message, status, payment_status
+            ) VALUES (?, ?, ?, ?, ?, ?, 5.0, 'Direct Farmgate Pickup', ?, 0.0, 'Old Addr', 'Test checkout order', 'Pending', 'Unpaid')
+        """, (listing['id'], buyer['id'], buyer['name'], buyer['phone'], buyer['email'],
+              listing['price_per_unit'], 5.0 * float(listing['price_per_unit'])))
+        order_id = cur.lastrowid
+        db.commit()
+        db.close()
+
+        with self.client.session_transaction() as sess:
+            sess['user_id'] = buyer['id']
+            sess['user_role'] = 'buyer'
+
+        res = self.client.post('/api/create-order', json={
+            'order_id': order_id,
+            'quantity': 5.0,
+            'delivery_mode': 'delivery',
+            'delivery_charges': 60.0,
+            'delivery_address': '42 Anna Salai, Chennai'
+        })
+        self.assertEqual(res.status_code, 200)
+        order_data = res.get_json()
+        self.assertTrue(order_data['success'])
+        self.assertEqual(order_data['razorpay_order_id'], 'order_fail_track_001')
+
+        # Confirm delivery_address and delivery_charges were saved on enquiries
+        db = get_db()
+        enq = db.execute("SELECT delivery_address, delivery_charges, delivery_preference FROM enquiries WHERE id = ?", (order_id,)).fetchone()
+        db.close()
+        self.assertEqual(enq['delivery_address'], '42 Anna Salai, Chennai')
+        self.assertEqual(float(enq['delivery_charges']), 60.0)
+        self.assertEqual(enq['delivery_preference'], 'Agri-Logistics Delivery')
+
+        # Record payment failure
+        fail_res = self.client.post('/api/payment/failed', json={
+            'order_id': order_id,
+            'transaction_id': order_data['transaction_id'],
+            'razorpay_order_id': order_data['razorpay_order_id'],
+            'reason': 'Insufficient UPI balance'
+        })
+        self.assertEqual(fail_res.status_code, 200)
+        db = get_db()
+        pay_row = db.execute("SELECT payment_status FROM payments WHERE transaction_id = ?", (order_data['transaction_id'],)).fetchone()
+        db.close()
+        self.assertEqual(pay_row['payment_status'], 'Failed')
+
 if __name__ == '__main__':
     unittest.main()

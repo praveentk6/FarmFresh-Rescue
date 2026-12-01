@@ -2528,14 +2528,22 @@ def create_payment_record(order_id, listing_id, buyer_id, farmer_id, amount, sub
     except Exception as e:
         return {'success': False, 'error': str(e)}
 
-def confirm_payment_record(transaction_id, razorpay_payment_id=None, razorpay_signature=None, payment_method=None):
-    """Mark payment as Paid and update associated order & stock."""
+def confirm_payment_record(transaction_id, razorpay_payment_id=None, razorpay_signature=None, payment_method=None, razorpay_order_id=None, order_id=None):
+    """Mark payment as Paid and update associated order & stock (listings + rescue_products)."""
     now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     try:
         conn = get_db()
         cursor = conn.cursor()
-        cursor.execute("SELECT * FROM payments WHERE transaction_id = ? OR razorpay_order_id = ?", (transaction_id, transaction_id))
-        payment = cursor.fetchone()
+        payment = None
+        if transaction_id:
+            cursor.execute("SELECT * FROM payments WHERE transaction_id = ? OR razorpay_order_id = ? ORDER BY id DESC LIMIT 1", (transaction_id, transaction_id))
+            payment = cursor.fetchone()
+        if not payment and razorpay_order_id:
+            cursor.execute("SELECT * FROM payments WHERE razorpay_order_id = ? ORDER BY id DESC LIMIT 1", (razorpay_order_id,))
+            payment = cursor.fetchone()
+        if not payment and order_id:
+            cursor.execute("SELECT * FROM payments WHERE order_id = ? ORDER BY id DESC LIMIT 1", (order_id,))
+            payment = cursor.fetchone()
         if not payment:
             conn.close()
             return False, "Payment record not found"
@@ -2549,12 +2557,13 @@ def confirm_payment_record(transaction_id, razorpay_payment_id=None, razorpay_si
         cursor.execute('''
             UPDATE payments
             SET payment_status = 'Paid',
+                razorpay_order_id = COALESCE(?, razorpay_order_id),
                 razorpay_payment_id = COALESCE(?, razorpay_payment_id),
                 razorpay_signature = COALESCE(?, razorpay_signature),
                 payment_method = ?,
                 updated_at = ?
             WHERE id = ?
-        ''', (razorpay_payment_id, razorpay_signature, method, now_str, payment['id']))
+        ''', (razorpay_order_id, razorpay_payment_id, razorpay_signature, method, now_str, payment['id']))
 
         # Update order status to Accepted
         cursor.execute('''
@@ -2587,11 +2596,118 @@ def confirm_payment_record(transaction_id, razorpay_payment_id=None, razorpay_si
                 WHERE id = ?
             ''', (new_qty, new_res, new_status, new_qty, now_str, payment['listing_id']))
 
+            # Sync linked rescue_products stock if present
+            try:
+                rp_status = 'Sold' if new_qty <= 0 else 'Available'
+                cursor.execute('''
+                    UPDATE rescue_products
+                    SET quantity = ?,
+                        status = ?,
+                        updated_at = ?
+                    WHERE listing_id = ?
+                ''', (new_qty, rp_status, now_str, payment['listing_id']))
+            except Exception:
+                pass
+
         conn.commit()
         conn.close()
         return True, payment['transaction_id']
     except Exception as e:
         return False, str(e)
+
+def mark_payment_failed(transaction_id=None, razorpay_order_id=None, order_id=None, reason=None):
+    """Record a failed Razorpay payment attempt in the payments table."""
+    now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    try:
+        conn = get_db()
+        cursor = conn.cursor()
+        payment = None
+        if transaction_id:
+            cursor.execute("SELECT * FROM payments WHERE transaction_id = ? OR razorpay_order_id = ? ORDER BY id DESC LIMIT 1", (transaction_id, transaction_id))
+            payment = cursor.fetchone()
+        if not payment and razorpay_order_id:
+            cursor.execute("SELECT * FROM payments WHERE razorpay_order_id = ? ORDER BY id DESC LIMIT 1", (razorpay_order_id,))
+            payment = cursor.fetchone()
+        if not payment and order_id:
+            cursor.execute("SELECT * FROM payments WHERE order_id = ? ORDER BY id DESC LIMIT 1", (order_id,))
+            payment = cursor.fetchone()
+        if not payment:
+            conn.close()
+            return False, "Payment record not found"
+
+        # Never downgrade an already Paid transaction
+        if payment['payment_status'] == 'Paid':
+            conn.close()
+            return True, payment['transaction_id']
+
+        cursor.execute('''
+            UPDATE payments
+            SET payment_status = 'Failed',
+                refund_reason = COALESCE(?, refund_reason),
+                updated_at = ?
+            WHERE id = ?
+        ''', (reason, now_str, payment['id']))
+        conn.commit()
+        conn.close()
+        return True, payment['transaction_id']
+    except Exception as e:
+        return False, str(e)
+
+def ensure_listing_for_rescue_product(product_id):
+    """
+    Ensure a rescue_products item has a valid linked listing_id in the listings table
+    so buyers can always complete Razorpay / COD checkout for any Rescue Market item.
+    """
+    try:
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM rescue_products WHERE id = ?", (product_id,))
+        rp = cursor.fetchone()
+        if not rp:
+            conn.close()
+            return None
+
+        if rp['listing_id']:
+            cursor.execute("SELECT id FROM listings WHERE id = ?", (rp['listing_id'],))
+            if cursor.fetchone():
+                conn.close()
+                return rp['listing_id']
+
+        now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        # Normalize category to match listings constraints
+        cat_raw = (rp['category'] or 'Vegetables').strip()
+        allowed_cats = ('Vegetables', 'Fruits', 'Grains', 'Dairy', 'Spices', 'Pulses', 'Other')
+        cat = cat_raw if cat_raw in allowed_cats else 'Other'
+
+        cursor.execute("""
+            INSERT INTO listings (
+                farmer_id, crop_name, category, quantity, unit, price_per_unit,
+                original_price, discount_percent, harvest_date, village_town,
+                district, state, pin_code, farmer_name, farmer_phone, photo,
+                description, quality_grade, status, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, 'kg', ?, ?, ?, ?, ?, ?, 'Tamil Nadu', ?, ?, ?, ?, ?, ?, 'Available', ?, ?)
+        """, (
+            rp['farmer_id'], rp['product_name'], cat, float(rp['quantity'] or 50),
+            float(rp['rescue_price'] or 25), float(rp['original_price'] or rp['rescue_price'] or 35),
+            float(rp['discount_percent'] or 20), rp['harvest_date'] or datetime.now().strftime('%Y-%m-%d'),
+            rp['farm_location'] or rp['district'] or 'Farmgate',
+            rp['district'] or 'Coimbatore', rp['pin_code'] or '641001',
+            rp['farmer_name'] or 'Verified Farmer', rp['farmer_phone'] or '9876543210',
+            rp['photo'], rp['description'] or f"Fresh rescue produce: {rp['product_name']}",
+            rp['quality_grade'] or 'Grade A', now_str, now_str
+        ))
+        new_listing_id = cursor.lastrowid
+        cursor.execute("UPDATE rescue_products SET listing_id = ?, updated_at = ? WHERE id = ?", (new_listing_id, now_str, product_id))
+        conn.commit()
+        conn.close()
+        return new_listing_id
+    except Exception as e:
+        print(f"[DB] ensure_listing_for_rescue_product error: {e}")
+        try:
+            conn.close()
+        except Exception:
+            pass
+        return None
 
 def confirm_cod_order(order_id, delivery_charges=0):
     """Confirm a Cash on Delivery order: marks COD Pending, updates stock, creates payment record."""

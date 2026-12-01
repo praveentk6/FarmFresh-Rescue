@@ -1081,29 +1081,90 @@
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; flex-wrap: wrap; gap: 0.5rem;">
             <div>
               <h3 style="font-size: 1.05rem; font-weight: 700; color: #0f172a; margin: 0;">⚙️ Razorpay Payment Gateway Credentials</h3>
-              <p style="font-size: 0.8rem; color: #64748b; margin: 0.2rem 0 0;">Update your Razorpay API Key ID and Key Secret dynamically without server restart</p>
+              <p style="font-size: 0.8rem; color: #64748b; margin: 0.2rem 0 0;">Configure live or test Razorpay API keys dynamically. Saved credentials persist in database across restarts.</p>
             </div>
-            <span style="background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; font-size: 0.75rem; font-weight: 700; padding: 0.25rem 0.65rem; border-radius: 20px;">
-              Active Gateway: Razorpay
-            </span>
+            <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+              <span style="background: {% if razorpay_mode == 'live' %}#dcfce7{% else %}#fef3c7{% endif %}; color: {% if razorpay_mode == 'live' %}#166534{% else %}#92400e{% endif %}; border: 1px solid {% if razorpay_mode == 'live' %}#bbf7d0{% else %}#fde68a{% endif %}; font-size: 0.75rem; font-weight: 800; padding: 0.25rem 0.65rem; border-radius: 20px;">
+                {{ '🟢 LIVE MODE' if razorpay_mode == 'live' else '🧪 TEST MODE' }}
+              </span>
+              <span style="background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; font-size: 0.75rem; font-weight: 700; padding: 0.25rem 0.65rem; border-radius: 20px;">
+                Active Gateway: Razorpay
+              </span>
+            </div>
           </div>
 
-          <form action="/admin/razorpay/save-config" method="POST" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)) auto; gap: 0.75rem; align-items: flex-end;">
+          <form action="/admin/razorpay/save-config" method="POST" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; align-items: flex-end;">
             <div>
               <label class="form-label" style="font-size: 0.8rem; font-weight: 600; color: #334155; margin-bottom: 0.25rem; display: block;">RAZORPAY_KEY_ID</label>
-              <input type="text" name="razorpay_key_id" class="form-control" value="{{ razorpay_key_id or 'rzp_test_Tut3XRwhXAIBLC' }}" placeholder="rzp_test_..." required style="font-family: monospace; font-size: 0.85rem;">
+              <input type="text" id="adminRazorpayKeyId" name="razorpay_key_id" class="form-control" value="{{ razorpay_key_id or '' }}" placeholder="rzp_test_... or rzp_live_..." required style="font-family: monospace; font-size: 0.85rem;">
             </div>
             <div>
               <label class="form-label" style="font-size: 0.8rem; font-weight: 600; color: #334155; margin-bottom: 0.25rem; display: block;">RAZORPAY_KEY_SECRET</label>
-              <input type="password" name="razorpay_key_secret" class="form-control" value="{{ razorpay_key_secret or 'rU2jzCDi7z46Far9wDpKDYj5' }}" placeholder="Enter secret key..." required style="font-family: monospace; font-size: 0.85rem;">
+              <input type="password" id="adminRazorpayKeySecret" name="razorpay_key_secret" class="form-control" value="{{ razorpay_key_secret or '' }}" placeholder="Enter secret key..." required style="font-family: monospace; font-size: 0.85rem;">
             </div>
             <div>
-              <button type="submit" class="btn btn-primary" style="padding: 0.55rem 1.15rem; font-size: 0.85rem; font-weight: 700;">
-                💾 Save Credentials
+              <label class="form-label" style="font-size: 0.8rem; font-weight: 600; color: #334155; margin-bottom: 0.25rem; display: block;">WEBHOOK_SECRET (Optional)</label>
+              <input type="password" name="razorpay_webhook_secret" class="form-control" value="{{ razorpay_webhook_secret or '' }}" placeholder="Optional webhook secret" style="font-family: monospace; font-size: 0.85rem;">
+            </div>
+            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+              <button type="submit" class="btn btn-primary" style="padding: 0.55rem 1rem; font-size: 0.85rem; font-weight: 700;">
+                💾 Save & Verify
+              </button>
+              <button type="button" id="btnTestRazorpayConn" onclick="testAdminRazorpayConnection()" class="btn btn-outline-primary" style="padding: 0.55rem 0.9rem; font-size: 0.85rem; font-weight: 700;">
+                🔌 Test Connection
               </button>
             </div>
           </form>
+
+          <div id="razorpayTestResultBox" style="display: none; margin-top: 0.85rem; padding: 0.7rem 0.95rem; border-radius: 8px; font-size: 0.82rem; font-weight: 600;"></div>
+
+          <div style="margin-top: 0.75rem; font-size: 0.76rem; color: #64748b; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
+            <span>🔗 Webhook URL for Razorpay Dashboard: <code style="background: #e2e8f0; padding: 0.15rem 0.4rem; border-radius: 4px; color: #0f172a;">{{ request.url_root.rstrip('/') }}/api/razorpay/webhook</code></span>
+            <span>Events: <code>payment.captured</code>, <code>payment.failed</code></span>
+          </div>
         </div>
+        <script>
+        async function testAdminRazorpayConnection() {
+          const btn = document.getElementById('btnTestRazorpayConn');
+          const box = document.getElementById('razorpayTestResultBox');
+          const keyId = document.getElementById('adminRazorpayKeyId').value.trim();
+          const keySecret = document.getElementById('adminRazorpayKeySecret').value.trim();
+          btn.disabled = true;
+          btn.textContent = '⏳ Testing...';
+          box.style.display = 'block';
+          box.style.background = '#f1f5f9';
+          box.style.border = '1px solid #cbd5e1';
+          box.style.color = '#334155';
+          box.textContent = 'Probing https://api.razorpay.com/v1/orders ...';
+          try {
+            const res = await fetch('/api/admin/razorpay/test', {
+              method: 'POST',
+              headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify({ razorpay_key_id: keyId, razorpay_key_secret: keySecret })
+            });
+            const data = await res.json();
+            if (data.connected) {
+              box.style.background = '#f0fdf4';
+              box.style.border = '1px solid #bbf7d0';
+              box.style.color = '#166534';
+              box.textContent = '✅ ' + data.message + ' (' + data.key_id_masked + ')';
+            } else {
+              box.style.background = '#fef2f2';
+              box.style.border = '1px solid #fecaca';
+              box.style.color = '#991b1b';
+              box.textContent = '❌ ' + data.message;
+            }
+          } catch (e) {
+            box.style.background = '#fef2f2';
+            box.style.border = '1px solid #fecaca';
+            box.style.color = '#991b1b';
+            box.textContent = '❌ Request failed: ' + e.message;
+          } finally {
+            btn.disabled = false;
+            btn.textContent = '🔌 Test Connection';
+          }
+        }
+        </script>
 
         <!-- Payments Audit Table -->
         {% if payments %}

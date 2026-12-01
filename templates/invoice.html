@@ -79,6 +79,18 @@
         <span style="color: #64748b; font-size: 0.75rem; text-transform: uppercase; font-weight: 700; display: block;">Payment Channel:</span>
         <strong style="color: #166534;">{{ payment['payment_method'] }}</strong>
       </div>
+      {% if payment['razorpay_payment_id'] %}
+      <div>
+        <span style="color: #64748b; font-size: 0.75rem; text-transform: uppercase; font-weight: 700; display: block;">Razorpay Payment ID:</span>
+        <strong style="color: #0f172a; font-family: monospace; font-size: 0.85rem;">{{ payment['razorpay_payment_id'] }}</strong>
+      </div>
+      {% endif %}
+      {% if payment['razorpay_order_id'] %}
+      <div>
+        <span style="color: #64748b; font-size: 0.75rem; text-transform: uppercase; font-weight: 700; display: block;">Razorpay Order ID:</span>
+        <strong style="color: #475569; font-family: monospace; font-size: 0.85rem;">{{ payment['razorpay_order_id'] }}</strong>
+      </div>
+      {% endif %}
     </div>
 
     <!-- Parties Involved: Buyer & Seller -->

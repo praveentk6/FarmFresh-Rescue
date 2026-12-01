@@ -12,7 +12,7 @@
     <span style="color: var(--primary-dark); font-weight: 600;">{{ _t('checkout_title') }}</span>
   </div>
 
-  <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 2rem; flex-wrap: wrap; gap: 1rem;">
+  <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
     <div>
       <span class="badge-available" style="font-size: 0.8rem; font-weight: 700; text-transform: uppercase;">🔒 256-Bit SSL Encrypted Checkout</span>
       <h1 style="font-size: 2.25rem; font-weight: 800; color: #0f172a; margin-top: 0.35rem;">{{ _t('checkout_title') }}</h1>
@@ -20,10 +20,21 @@
         Direct payment from buyer to rescue farm harvest. Funds are securely tracked and settled to the farmer.
       </p>
     </div>
-    <div style="display: flex; gap: 0.5rem; align-items: center;">
-      <span style="font-size: 0.85rem; color: #166534; background: #ecfdf5; border: 1px solid #bbf7d0; padding: 0.4rem 0.8rem; border-radius: var(--radius-full); font-weight: 600;">
-        ⚡ Instant Order Confirmation
+    <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+      <span style="font-size: 0.82rem; color: #166534; background: #ecfdf5; border: 1px solid #bbf7d0; padding: 0.4rem 0.8rem; border-radius: var(--radius-full); font-weight: 700;">
+        ⚡ Razorpay {{ 'Live Gateway' if razorpay_mode == 'live' else 'Test Gateway' }}
       </span>
+    </div>
+  </div>
+
+  <!-- Inline Payment Status / Error Banner -->
+  <div id="checkoutAlertBanner" style="display: none; margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 12px; border: 1.5px solid #fecaca; background: #fef2f2; color: #991b1b; font-size: 0.9rem;">
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem;">
+      <div>
+        <strong id="checkoutAlertTitle" style="display: block; font-size: 0.95rem; margin-bottom: 0.2rem;">Payment Notice</strong>
+        <span id="checkoutAlertMsg"></span>
+      </div>
+      <button type="button" onclick="hideCheckoutAlert()" style="background: none; border: none; color: inherit; font-size: 1.25rem; cursor: pointer; line-height: 1;">&times;</button>
     </div>
   </div>
 
@@ -41,7 +52,7 @@
         <div style="display: flex; gap: 1.25rem; align-items: flex-start; padding-bottom: 1rem; border-bottom: 1px solid #f1f5f9;">
           <div style="width: 90px; height: 90px; border-radius: var(--radius-md); overflow: hidden; background: #f8fafc; border: 1px solid #e2e8f0; flex-shrink: 0;">
             {% if listing['photo'] %}
-              <img src="/static/uploads/{{ listing['photo'] }}" alt="{{ listing['crop_name'] }}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.onerror=null; this.src='/static/images/produce-placeholder.svg';">
+              <img src="{{ listing['photo'] if listing['photo'].startswith(('http', '/')) else '/static/uploads/' ~ listing['photo'] }}" alt="{{ listing['crop_name'] }}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.onerror=null; this.src='/static/images/produce-placeholder.svg';">
             {% else %}
               <div style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 2rem;">🥦</div>
             {% endif %}
@@ -60,13 +71,18 @@
           </div>
         </div>
 
-        <!-- Specifications Breakdown -->
-        <div class="checkout-spec-grid" style="font-size: 0.875rem;">
-          <div style="background: #f8fafc; padding: 0.75rem; border-radius: 8px;">
-            <span style="color: #64748b; font-size: 0.75rem; display: block;">Purchasing Quantity:</span>
-            <strong style="color: #0f172a; font-size: 1.05rem;">{{ "%.1f"|format(order['requested_quantity']) }} {{ listing['unit'] }}</strong>
+        <!-- Specifications & Quantity Breakdown -->
+        <div class="checkout-spec-grid" style="font-size: 0.875rem; margin-top: 1rem;">
+          <div style="background: #f8fafc; padding: 0.75rem; border-radius: 8px; border: 1px solid #e2e8f0;">
+            <span style="color: #64748b; font-size: 0.75rem; display: block; margin-bottom: 0.35rem;">Purchasing Quantity ({{ listing['unit'] }}):</span>
+            <div style="display: flex; align-items: center; gap: 0.4rem;">
+              <button type="button" onclick="adjustOrderQuantity(-5)" style="width: 30px; height: 30px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; font-weight: 800; cursor: pointer;">&minus;</button>
+              <input type="number" id="orderQtyInput" value="{{ '%.1f'|format(order['requested_quantity']) }}" min="1" max="{{ '%.1f'|format(available_stock if available_stock > 0 else order['requested_quantity']) }}" step="1" onchange="onQuantityChanged()" oninput="onQuantityChanged()" style="width: 80px; text-align: center; font-weight: 800; font-size: 0.95rem; padding: 0.25rem; border: 1px solid #cbd5e1; border-radius: 6px;">
+              <button type="button" onclick="adjustOrderQuantity(5)" style="width: 30px; height: 30px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; font-weight: 800; cursor: pointer;">+</button>
+              <span style="font-weight: 700; color: #334155;">{{ listing['unit'] }}</span>
+            </div>
           </div>
-          <div style="background: #f8fafc; padding: 0.75rem; border-radius: 8px;">
+          <div style="background: #f8fafc; padding: 0.75rem; border-radius: 8px; border: 1px solid #e2e8f0;">
             <span style="color: #64748b; font-size: 0.75rem; display: block;">Available Batch Stock:</span>
             <strong style="color: #166534; font-size: 1.05rem;">{{ "%.1f"|format(available_stock) }} {{ listing['unit'] }}</strong>
           </div>
@@ -80,7 +96,7 @@
         </h2>
 
         <div style="display: flex; flex-direction: column; gap: 0.75rem;">
-          <label style="display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.85rem; border: 1.5px solid {% if delivery_mode == 'pickup' %}var(--primary){% else %}#e2e8f0{% endif %}; border-radius: var(--radius-md); background: {% if delivery_mode == 'pickup' %}#f0fdf4{% else %}#ffffff{% endif %}; cursor: pointer;">
+          <label id="deliveryCardPickup" style="display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.85rem; border: 2px solid {% if delivery_mode == 'pickup' %}var(--primary){% else %}#e2e8f0{% endif %}; border-radius: var(--radius-md); background: {% if delivery_mode == 'pickup' %}#f0fdf4{% else %}#ffffff{% endif %}; cursor: pointer; transition: all 0.2s;">
             <input type="radio" name="deliveryOption" value="pickup" {% if delivery_mode == 'pickup' %}checked{% endif %} onchange="updateDeliveryCharge('pickup')" style="margin-top: 0.25rem;">
             <div>
               <div style="font-weight: 700; color: #0f172a;">Direct Farmgate / Hub Collection (Free - ₹0)</div>
@@ -88,10 +104,10 @@
             </div>
           </label>
 
-          <label style="display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.85rem; border: 1.5px solid {% if delivery_mode == 'delivery' %}var(--primary){% else %}#e2e8f0{% endif %}; border-radius: var(--radius-md); background: {% if delivery_mode == 'delivery' %}#f0fdf4{% else %}#ffffff{% endif %}; cursor: pointer;">
+          <label id="deliveryCardLogistics" style="display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.85rem; border: 2px solid {% if delivery_mode == 'delivery' %}var(--primary){% else %}#e2e8f0{% endif %}; border-radius: var(--radius-md); background: {% if delivery_mode == 'delivery' %}#f0fdf4{% else %}#ffffff{% endif %}; cursor: pointer; transition: all 0.2s;">
             <input type="radio" name="deliveryOption" value="delivery" {% if delivery_mode == 'delivery' %}checked{% endif %} onchange="updateDeliveryCharge('delivery')" style="margin-top: 0.25rem;">
             <div>
-              <div style="font-weight: 700; color: #0f172a;">Regional Agri-Logistics Transport (+₹{{ "%.0f"|format(delivery_charges) }})</div>
+              <div style="font-weight: 700; color: #0f172a;">Regional Agri-Logistics Transport (+₹60)</div>
               <div style="font-size: 0.8rem; color: #64748b;">Transport arranged via regional tempo / van directly to buyer delivery address.</div>
             </div>
           </label>
@@ -99,7 +115,7 @@
 
         <div style="margin-top: 1rem;">
           <label class="form-label">Delivery Address / Handover Instructions</label>
-          <input type="text" id="deliveryAddressInput" class="form-control" value="{{ order['delivery_address'] or (current_user['location'] ~ ', ' ~ current_user['district'] if current_user else '') }}" placeholder="Enter receiving address or hub location">
+          <input type="text" id="deliveryAddressInput" class="form-control" value="{{ order['delivery_address'] or (current_user['location'] ~ ', ' ~ current_user['district'] if current_user and current_user['location'] else '') }}" placeholder="Enter receiving address or hub location">
         </div>
       </div>
 
@@ -111,28 +127,29 @@
 
         <div style="display: flex; flex-direction: column; gap: 0.75rem;">
           
-          <!-- Method 1: Razorpay Online (UPI, Cards, Net Banking) -->
-          <label style="display: flex; align-items: flex-start; gap: 0.75rem; padding: 1rem; border: 2px solid var(--primary); border-radius: var(--radius-md); background: #f0fdf4; cursor: pointer;">
-            <input type="radio" name="paymentMethod" value="Online" checked id="payOnlineRadio" style="margin-top: 0.25rem;">
+          <!-- Method 1: Razorpay Online (UPI, Cards, Net Banking, Wallets) -->
+          <label id="payCardOnline" style="display: flex; align-items: flex-start; gap: 0.75rem; padding: 1rem; border: 2px solid var(--primary); border-radius: var(--radius-md); background: #f0fdf4; cursor: pointer; transition: all 0.2s;">
+            <input type="radio" name="paymentMethod" value="Online" checked id="payOnlineRadio" onchange="updatePaymentMethodUI()" style="margin-top: 0.25rem;">
             <div style="flex: 1;">
-              <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;">
-                <span style="font-weight: 700; color: #166534; font-size: 1rem;">Razorpay Online Payment Gateway</span>
-                <span class="badge-available" style="font-size: 0.75rem;">Recommended</span>
+              <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.4rem;">
+                <span style="font-weight: 800; color: #166534; font-size: 1rem;">Razorpay Online Payment Gateway</span>
+                <span class="badge-available" style="font-size: 0.75rem;">Recommended &bull; Instant</span>
               </div>
               <div style="font-size: 0.825rem; color: #15803d; margin: 0.25rem 0;">
-                Support for <strong>UPI (Google Pay, PhonePe, Paytm, BHIM)</strong>, Credit & Debit Cards (Visa, Mastercard, RuPay), and Net Banking.
+                Pay securely via <strong>UPI (Google Pay, PhonePe, Paytm, BHIM)</strong>, Credit & Debit Cards (Visa, Mastercard, RuPay), Net Banking, and Wallets.
               </div>
-              <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.5rem;">
-                <span style="background: white; border: 1px solid #bbf7d0; padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.75rem; font-weight: 600;">📱 UPI / GPay / PhonePe</span>
-                <span style="background: white; border: 1px solid #bbf7d0; padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.75rem; font-weight: 600;">💳 Cards</span>
-                <span style="background: white; border: 1px solid #bbf7d0; padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.75rem; font-weight: 600;">🏦 Net Banking</span>
+              <div style="display: flex; gap: 0.45rem; flex-wrap: wrap; margin-top: 0.55rem;">
+                <span style="background: white; border: 1px solid #bbf7d0; padding: 0.2rem 0.55rem; border-radius: 6px; font-size: 0.75rem; font-weight: 700; color: #166534;">📱 UPI / QR</span>
+                <span style="background: white; border: 1px solid #bbf7d0; padding: 0.2rem 0.55rem; border-radius: 6px; font-size: 0.75rem; font-weight: 700; color: #166534;">💳 Cards</span>
+                <span style="background: white; border: 1px solid #bbf7d0; padding: 0.2rem 0.55rem; border-radius: 6px; font-size: 0.75rem; font-weight: 700; color: #166534;">🏦 Net Banking</span>
+                <span style="background: white; border: 1px solid #bbf7d0; padding: 0.2rem 0.55rem; border-radius: 6px; font-size: 0.75rem; font-weight: 700; color: #166534;">👛 Wallets</span>
               </div>
             </div>
           </label>
 
           <!-- Method 2: Cash on Delivery (COD) -->
-          <label style="display: flex; align-items: flex-start; gap: 0.75rem; padding: 1rem; border: 1.5px solid #e2e8f0; border-radius: var(--radius-md); background: #ffffff; cursor: pointer;">
-            <input type="radio" name="paymentMethod" value="COD" id="payCodRadio" style="margin-top: 0.25rem;">
+          <label id="payCardCod" style="display: flex; align-items: flex-start; gap: 0.75rem; padding: 1rem; border: 2px solid #e2e8f0; border-radius: var(--radius-md); background: #ffffff; cursor: pointer; transition: all 0.2s;">
+            <input type="radio" name="paymentMethod" value="COD" id="payCodRadio" onchange="updatePaymentMethodUI()" style="margin-top: 0.25rem;">
             <div>
               <div style="font-weight: 700; color: #0f172a; font-size: 1rem;">Cash on Delivery (COD)</div>
               <div style="font-size: 0.825rem; color: #64748b; margin-top: 0.25rem;">
@@ -152,8 +169,8 @@
         </h2>
 
         <div style="display: flex; flex-direction: column; gap: 0.85rem; font-size: 0.95rem; border-bottom: 1px solid #f1f5f9; padding-bottom: 1.25rem;">
-          <div style="display: flex; justify-content: space-between;">
-            <span style="color: #64748b;">Subtotal ({{ "%.1f"|format(order['requested_quantity']) }} {{ listing['unit'] }} &times; ₹{{ "%.2f"|format(listing['price_per_unit']) }}):</span>
+          <div style="display: flex; justify-content: space-between; gap: 0.5rem;">
+            <span style="color: #64748b;">Subtotal (<span id="qtyBreakdownDisplay">{{ "%.1f"|format(order['requested_quantity']) }}</span> {{ listing['unit'] }} &times; ₹{{ "%.2f"|format(listing['price_per_unit']) }}):</span>
             <strong style="color: #0f172a;">₹<span id="subtotalDisplay">{{ "%.2f"|format(subtotal) }}</span></strong>
           </div>
 
@@ -175,8 +192,8 @@
 
         <!-- Checkout Buttons -->
         <div style="display: flex; flex-direction: column; gap: 0.75rem;">
-          <button type="button" class="btn btn-primary btn-lg" id="btnTriggerPayment" style="width: 100%; font-size: 1.05rem; padding: 0.85rem;" onclick="handleCheckoutSubmission()">
-            🔒 {{ _t('pay_now') }} (₹<span id="btnPayAmount">{{ "%.2f"|format(total_amount) }}</span>)
+          <button type="button" class="btn btn-primary btn-lg" id="btnTriggerPayment" style="width: 100%; font-size: 1.05rem; padding: 0.9rem; font-weight: 800;" onclick="handleCheckoutSubmission()">
+            🔒 <span id="btnPayLabel">{{ _t('pay_now') }} with Razorpay</span> (₹<span id="btnPayAmount">{{ "%.2f"|format(total_amount) }}</span>)
           </button>
 
           <a href="{{ url_for('buyer_dashboard') }}" class="btn btn-secondary" style="width: 100%; text-align: center;">
@@ -185,15 +202,15 @@
         </div>
 
         <!-- Security Notice -->
-        <div style="margin-top: 1.25rem; padding: 0.85rem; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: var(--radius-sm); font-size: 0.75rem; color: #64748b; line-height: 1.4;">
-          🛡️ <strong>Buyer Protection:</strong> Payments are held securely under our Escrow settlement system. Funds are released to the farmer after verified delivery. Full refunds available if produce quality deviates from Grade specifications.
+        <div style="margin-top: 1.25rem; padding: 0.85rem; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: var(--radius-sm); font-size: 0.75rem; color: #64748b; line-height: 1.45;">
+          🛡️ <strong>Razorpay Escrow Protection:</strong> Payments are verified via HMAC-SHA256 cryptographic signature check. Funds are held securely until produce handover is confirmed.
         </div>
       </div>
     </div>
   </div>
 </div>
 
-<!-- Hidden Processing Modal -->
+<!-- Processing Modal Overlay -->
 <div id="paymentLoadingOverlay" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.75); z-index: 99999; align-items: center; justify-content: center; backdrop-filter: blur(4px);">
   <div style="background: white; padding: 2.5rem; border-radius: var(--radius-lg); text-align: center; max-width: 400px; width: 90%; box-shadow: var(--shadow-xl);">
     <div style="font-size: 3rem; margin-bottom: 1rem; animation: pulse 1.5s infinite;">🌾</div>
@@ -202,27 +219,31 @@
   </div>
 </div>
 
-<!-- Interactive Razorpay Sandbox Simulation Modal -->
+<!-- Interactive Razorpay Sandbox Fallback Modal (Only shown when Razorpay API credentials are offline/unactivated) -->
 <div id="razorpaySimModal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.8); z-index: 99999; align-items: center; justify-content: center; backdrop-filter: blur(4px);">
-  <div style="background: white; border-radius: 16px; max-width: 440px; width: 92%; overflow: hidden; box-shadow: 0 20px 40px rgba(0,0,0,0.25);">
+  <div style="background: white; border-radius: 16px; max-width: 450px; width: 92%; overflow: hidden; box-shadow: 0 20px 40px rgba(0,0,0,0.25);">
     <div style="background: linear-gradient(135deg, #0c2340 0%, #15803d 100%); padding: 1.25rem 1.5rem; color: white; display: flex; justify-content: space-between; align-items: center;">
       <div style="display: flex; align-items: center; gap: 0.65rem;">
         <span style="font-size: 1.5rem;">💳</span>
         <div>
-          <div style="font-weight: 800; font-size: 1.05rem;">Razorpay Secure Gateway</div>
-          <div style="font-size: 0.72rem; color: #86efac; font-weight: 600;">Sandbox Simulation &bull; Escrow Protected</div>
+          <div style="font-weight: 800; font-size: 1.05rem;">Razorpay Checkout Sandbox</div>
+          <div style="font-size: 0.72rem; color: #86efac; font-weight: 600;">Fallback Test Simulator &bull; Escrow Protected</div>
         </div>
       </div>
       <button type="button" onclick="closeSimulationModal()" style="background: none; border: none; color: white; font-size: 1.5rem; cursor: pointer; line-height: 1;">&times;</button>
     </div>
 
     <div style="padding: 1.5rem;">
+      <div id="simFallbackReasonBanner" style="display: none; background: #fffbeb; border: 1px solid #fde68a; color: #92400e; border-radius: 8px; padding: 0.65rem 0.85rem; font-size: 0.78rem; margin-bottom: 1rem; line-height: 1.4;">
+        <strong>ℹ️ Sandbox Mode Active:</strong> <span id="simFallbackReasonText"></span>
+      </div>
+
       <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 1rem; padding-bottom: 0.75rem; border-bottom: 1px dashed #e2e8f0;">
         <span style="font-size: 0.85rem; color: #64748b; font-weight: 600;">Amount Payable:</span>
         <span style="font-size: 1.6rem; font-weight: 800; color: #15803d;">₹<span id="simModalAmount">0.00</span></span>
       </div>
 
-      <div style="font-size: 0.8rem; font-weight: 700; color: #334155; text-transform: uppercase; margin-bottom: 0.5rem;">Select Payment Method</div>
+      <div style="font-size: 0.8rem; font-weight: 700; color: #334155; text-transform: uppercase; margin-bottom: 0.5rem;">Select Test Payment Instrument</div>
 
       <div style="display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 1.25rem;">
         <label style="display: flex; align-items: center; gap: 0.65rem; padding: 0.75rem; border: 1.5px solid #22c55e; border-radius: 8px; background: #f0fdf4; cursor: pointer;">
@@ -250,27 +271,113 @@
   </div>
 </div>
 
-<!-- Razorpay Checkout Library -->
+<!-- Official Razorpay Standard Web Checkout SDK -->
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 
 <script>
   const ORDER_ID = {{ order['id'] }};
   const LISTING_ID = {{ listing['id'] }};
+  const UNIT_PRICE = {{ listing['price_per_unit'] }};
+  const MAX_STOCK = {{ available_stock if available_stock > 0 else order['requested_quantity'] }};
+  let currentQty = {{ order['requested_quantity'] }};
   let subtotalAmount = {{ subtotal }};
   let deliveryFee = {{ delivery_charges }};
+  let currentDeliveryMode = "{{ delivery_mode }}";
   let currentTotal = subtotalAmount + deliveryFee;
   let activeOrderData = null;
+  let isProcessing = false;
 
-  function updateDeliveryCharge(mode) {
-    if (mode === 'pickup') {
-      deliveryFee = 0;
+  function showCheckoutAlert(title, message, type = 'error') {
+    const banner = document.getElementById('checkoutAlertBanner');
+    const titleEl = document.getElementById('checkoutAlertTitle');
+    const msgEl = document.getElementById('checkoutAlertMsg');
+    titleEl.textContent = title;
+    msgEl.textContent = message;
+    if (type === 'warning') {
+      banner.style.background = '#fffbeb';
+      banner.style.borderColor = '#fde68a';
+      banner.style.color = '#92400e';
+    } else if (type === 'success') {
+      banner.style.background = '#f0fdf4';
+      banner.style.borderColor = '#bbf7d0';
+      banner.style.color = '#166534';
     } else {
-      deliveryFee = 60.0;
+      banner.style.background = '#fef2f2';
+      banner.style.borderColor = '#fecaca';
+      banner.style.color = '#991b1b';
     }
-    currentTotal = subtotalAmount + deliveryFee;
+    banner.style.display = 'block';
+    banner.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function hideCheckoutAlert() {
+    document.getElementById('checkoutAlertBanner').style.display = 'none';
+  }
+
+  function refreshTotalsUI() {
+    subtotalAmount = Math.round(currentQty * UNIT_PRICE * 100) / 100;
+    currentTotal = Math.round((subtotalAmount + deliveryFee) * 100) / 100;
+    document.getElementById('qtyBreakdownDisplay').textContent = currentQty.toFixed(1);
+    document.getElementById('subtotalDisplay').textContent = subtotalAmount.toFixed(2);
     document.getElementById('deliveryDisplay').textContent = '₹' + deliveryFee.toFixed(2);
     document.getElementById('totalDisplay').textContent = currentTotal.toFixed(2);
     document.getElementById('btnPayAmount').textContent = currentTotal.toFixed(2);
+  }
+
+  function adjustOrderQuantity(delta) {
+    const input = document.getElementById('orderQtyInput');
+    let nextVal = (parseFloat(input.value) || currentQty) + delta;
+    if (nextVal < 1) nextVal = 1;
+    if (nextVal > MAX_STOCK) nextVal = MAX_STOCK;
+    input.value = nextVal.toFixed(1);
+    currentQty = nextVal;
+    refreshTotalsUI();
+  }
+
+  function onQuantityChanged() {
+    const input = document.getElementById('orderQtyInput');
+    let val = parseFloat(input.value);
+    if (isNaN(val) || val < 1) val = 1;
+    if (val > MAX_STOCK) {
+      val = MAX_STOCK;
+      input.value = MAX_STOCK.toFixed(1);
+    }
+    currentQty = val;
+    refreshTotalsUI();
+  }
+
+  function updateDeliveryCharge(mode) {
+    currentDeliveryMode = mode;
+    deliveryFee = (mode === 'pickup') ? 0 : 60.0;
+    const pickupCard = document.getElementById('deliveryCardPickup');
+    const logiCard = document.getElementById('deliveryCardLogistics');
+    if (pickupCard && logiCard) {
+      pickupCard.style.borderColor = (mode === 'pickup') ? 'var(--primary)' : '#e2e8f0';
+      pickupCard.style.background = (mode === 'pickup') ? '#f0fdf4' : '#ffffff';
+      logiCard.style.borderColor = (mode === 'delivery') ? 'var(--primary)' : '#e2e8f0';
+      logiCard.style.background = (mode === 'delivery') ? '#f0fdf4' : '#ffffff';
+    }
+    refreshTotalsUI();
+  }
+
+  function updatePaymentMethodUI() {
+    const method = document.querySelector('input[name="paymentMethod"]:checked').value;
+    const onlineCard = document.getElementById('payCardOnline');
+    const codCard = document.getElementById('payCardCod');
+    const labelEl = document.getElementById('btnPayLabel');
+    if (method === 'Online') {
+      onlineCard.style.borderColor = 'var(--primary)';
+      onlineCard.style.background = '#f0fdf4';
+      codCard.style.borderColor = '#e2e8f0';
+      codCard.style.background = '#ffffff';
+      labelEl.textContent = "{{ _t('pay_now') }} with Razorpay";
+    } else {
+      onlineCard.style.borderColor = '#e2e8f0';
+      onlineCard.style.background = '#ffffff';
+      codCard.style.borderColor = 'var(--primary)';
+      codCard.style.background = '#f0fdf4';
+      labelEl.textContent = "Place COD Order";
+    }
   }
 
   function showLoading(title, desc) {
@@ -282,16 +389,65 @@
 
   function hideLoading() {
     document.getElementById('paymentLoadingOverlay').style.display = 'none';
+    isProcessing = false;
   }
 
   function openSimulationModal(orderData) {
     activeOrderData = orderData;
     document.getElementById('simModalAmount').textContent = currentTotal.toFixed(2);
+    const reasonBanner = document.getElementById('simFallbackReasonBanner');
+    const reasonText = document.getElementById('simFallbackReasonText');
+    if (orderData.mock_reason && reasonBanner && reasonText) {
+      reasonText.textContent = orderData.mock_reason + " (Update live/test API keys in Admin Dashboard → Payments to launch live Razorpay Checkout popup.)";
+      reasonBanner.style.display = 'block';
+    } else if (reasonBanner) {
+      reasonBanner.style.display = 'none';
+    }
     document.getElementById('razorpaySimModal').style.display = 'flex';
   }
 
   function closeSimulationModal() {
     document.getElementById('razorpaySimModal').style.display = 'none';
+    isProcessing = false;
+  }
+
+  function ensureRazorpaySDKLoaded() {
+    return new Promise((resolve) => {
+      if (typeof window.Razorpay !== 'undefined') {
+        resolve(true);
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.async = true;
+      script.onload = () => resolve(typeof window.Razorpay !== 'undefined');
+      script.onerror = () => resolve(false);
+      document.head.appendChild(script);
+    });
+  }
+
+  function sanitizeIndianPhone(rawPhone) {
+    const digits = (rawPhone || '').replace(/\D/g, '');
+    if (digits.length === 10) return digits;
+    if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
+    return digits.slice(-10);
+  }
+
+  async function reportPaymentFailure(orderData, reason) {
+    try {
+      await fetch('/api/payment/failed', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          order_id: ORDER_ID,
+          transaction_id: orderData ? orderData.transaction_id : null,
+          razorpay_order_id: orderData ? (orderData.razorpay_order_id || orderData.order_id) : null,
+          reason: reason
+        })
+      });
+    } catch (e) {
+      console.warn('Could not log payment failure:', e);
+    }
   }
 
   async function submitSimulationPayment() {
@@ -317,26 +473,36 @@
         })
       });
       const verifyData = await verifyRes.json();
-      if (verifyData.success) {
+      if (verifyData.success && verifyData.redirect_url) {
         window.location.href = verifyData.redirect_url;
       } else {
         hideLoading();
-        alert("Payment verification error: " + (verifyData.error || "Could not verify signature"));
+        showCheckoutAlert("Payment Verification Failed", verifyData.error || "Could not verify payment signature. Please try again.");
       }
     } catch (e) {
       hideLoading();
-      alert("Error confirming payment. Please contact support.");
+      showCheckoutAlert("Network Error", "Error confirming payment with server. Please retry or contact support.");
     }
   }
 
   async function handleCheckoutSubmission() {
+    if (isProcessing) return;
+    hideCheckoutAlert();
+
     const paymentMethod = document.querySelector('input[name="paymentMethod"]:checked').value;
     const deliveryAddress = document.getElementById('deliveryAddressInput').value.trim();
+
+    if (currentDeliveryMode === 'delivery' && !deliveryAddress) {
+      showCheckoutAlert("Delivery Address Required", "Please enter your receiving delivery address for Agri-Logistics transport.", "warning");
+      document.getElementById('deliveryAddressInput').focus();
+      return;
+    }
 
     if (paymentMethod === 'COD') {
       if (!confirm("Confirm placement of Cash on Delivery (COD) order for ₹" + currentTotal.toFixed(2) + "?")) {
         return;
       }
+      isProcessing = true;
       showLoading("Confirming COD Order", "Reserving produce stock and notifying farmer...");
       try {
         const res = await fetch('/api/payment/cod', {
@@ -344,32 +510,36 @@
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({
             order_id: ORDER_ID,
+            quantity: currentQty,
             delivery_charges: deliveryFee,
             delivery_address: deliveryAddress
           })
         });
         const data = await res.json();
-        if (data.success) {
+        if (data.success && data.redirect_url) {
           window.location.href = data.redirect_url;
         } else {
           hideLoading();
-          alert("COD Order Error: " + (data.error || "Could not confirm order"));
+          showCheckoutAlert("COD Order Failed", data.error || "Could not confirm your COD order.");
         }
       } catch (err) {
         hideLoading();
-        alert("Network error confirming COD order. Please try again.");
+        showCheckoutAlert("Network Error", "Network error confirming COD order. Please try again.");
       }
       return;
     }
 
-    // Process Online Payment via Razorpay Standard Checkout
-    showLoading("Initiating Payment", "Connecting to Razorpay Secure Gateway...");
+    // Online Payment via Razorpay Standard Web Checkout
+    isProcessing = true;
+    showLoading("Initiating Payment", "Creating secure order with Razorpay Gateway...");
     try {
       const orderRes = await fetch('/api/create-order', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({
           order_id: ORDER_ID,
+          quantity: currentQty,
+          delivery_mode: currentDeliveryMode,
           delivery_charges: deliveryFee,
           delivery_address: deliveryAddress
         })
@@ -378,34 +548,52 @@
       hideLoading();
 
       if (!orderData.success) {
-        alert("Payment initialization failed: " + (orderData.error || "Please try again"));
+        if (orderData.redirect_url) {
+          window.location.href = orderData.redirect_url;
+          return;
+        }
+        showCheckoutAlert("Payment Initialization Failed", orderData.error || "Please try again.");
         return;
       }
 
-      // If in sandbox simulation mode (e.g. test credentials or remote live API inactive)
+      // If remote Razorpay API fell back to sandbox simulator (e.g. unactivated/offline test keys)
       if (orderData.is_mock) {
         openSimulationModal(orderData);
         return;
       }
 
-      // Razorpay Standard Web Checkout Modal
+      // Ensure official Razorpay SDK is loaded
+      const sdkReady = await ensureRazorpaySDKLoaded();
+      if (!sdkReady) {
+        showCheckoutAlert("Razorpay SDK Blocked", "Could not load checkout.razorpay.com script. Please check your internet connection or ad-blocker and try again.");
+        return;
+      }
+
       const options = {
         "key": orderData.key_id,
         "amount": orderData.amount,
         "currency": orderData.currency || "INR",
         "name": "FarmFresh Rescue",
-        "description": "Payment for " + "{{ listing['crop_name']|escape }}",
-        "order_id": orderData.order_id || orderData.razorpay_order_id,
+        "description": "Order #" + ORDER_ID + " - {{ listing['crop_name']|e }}",
+        "order_id": orderData.razorpay_order_id || orderData.order_id,
         "prefill": {
-          "name": "{{ current_user['name'] if current_user else '' }}",
-          "email": "{{ current_user['email'] if current_user else '' }}",
-          "contact": "{{ current_user['phone'] if current_user else '' }}"
+          "name": "{{ (current_user['name'] if current_user else '')|e }}",
+          "email": "{{ (current_user['email'] if current_user else '')|e }}",
+          "contact": sanitizeIndianPhone("{{ (current_user['phone'] if current_user else '')|e }}")
+        },
+        "notes": {
+          "farmfresh_order_id": String(ORDER_ID),
+          "transaction_id": String(orderData.transaction_id || '')
+        },
+        "retry": {
+          "enabled": true,
+          "max_count": 3
         },
         "theme": {
           "color": "#15803d"
         },
         "handler": async function (response) {
-          showLoading("Verifying Payment", "Confirming signature with Razorpay servers...");
+          showLoading("Verifying Payment", "Confirming HMAC-SHA256 signature with FarmFresh servers...");
           try {
             const verifyRes = await fetch('/api/verify-payment', {
               method: 'POST',
@@ -420,43 +608,44 @@
               })
             });
             const verifyData = await verifyRes.json();
-            if (verifyData.success) {
+            if (verifyData.success && verifyData.redirect_url) {
               window.location.href = verifyData.redirect_url;
             } else {
               hideLoading();
-              alert("Payment verification error: " + (verifyData.error || "Could not verify signature"));
+              showCheckoutAlert("Signature Verification Failed", verifyData.error || "Payment could not be verified. Reference ID: " + response.razorpay_payment_id);
             }
           } catch (e) {
             hideLoading();
-            alert("Error confirming payment. Please contact support with Payment ID: " + response.razorpay_payment_id);
+            showCheckoutAlert("Verification Error", "Network error verifying payment. Please contact support with Payment ID: " + response.razorpay_payment_id);
           }
         },
         "modal": {
           "ondismiss": function() {
             hideLoading();
-            console.log("Razorpay checkout modal closed by user");
+            showCheckoutAlert("Checkout Cancelled", "You closed the Razorpay payment window before completing payment. Click 'Pay Now' whenever you're ready to retry.", "warning");
           }
         }
       };
 
       try {
-        const rzp = new Razorpay(options);
-        rzp.on('payment.failed', function (response) {
+        const rzp = new window.Razorpay(options);
+        rzp.on('payment.failed', async function (response) {
           hideLoading();
           const errDesc = (response && response.error && response.error.description) ? response.error.description : "Transaction could not be completed";
-          alert("Payment Failed! Reason: " + errDesc);
+          const errReason = (response && response.error && response.error.reason) ? (" (" + response.error.reason + ")") : "";
+          await reportPaymentFailure(orderData, errDesc + errReason);
+          showCheckoutAlert("Payment Failed", errDesc + ". You can retry with another UPI ID, Card, or choose Cash on Delivery.");
         });
         rzp.open();
       } catch (rzpErr) {
-        console.warn("Razorpay checkout client failed to open, falling back to simulator:", rzpErr);
-        openSimulationModal(orderData);
+        console.error("Razorpay modal launch error:", rzpErr);
+        showCheckoutAlert("Gateway Launch Error", "Could not open Razorpay Checkout modal: " + (rzpErr.message || rzpErr));
       }
 
     } catch (err) {
       hideLoading();
-      alert("Error initiating payment. Please try again.");
+      showCheckoutAlert("Connection Error", "Error initiating payment request. Please check your connection and try again.");
     }
   }
 </script>
 {% endblock %}
-
