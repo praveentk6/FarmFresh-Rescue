@@ -1119,7 +1119,8 @@
           <div id="razorpayTestResultBox" style="display: none; margin-top: 0.85rem; padding: 0.7rem 0.95rem; border-radius: 8px; font-size: 0.82rem; font-weight: 600;"></div>
 
           <div style="margin-top: 0.75rem; font-size: 0.76rem; color: #64748b; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
-            <span>🔗 Webhook URL for Razorpay Dashboard: <code style="background: #e2e8f0; padding: 0.15rem 0.4rem; border-radius: 4px; color: #0f172a;">{{ request.url_root.rstrip('/') }}/api/razorpay/webhook</code></span>
+            {% set public_base_url = request.url_root.rstrip('/').replace('http://', 'https://') if 'onrender.com' in request.url_root else request.url_root.rstrip('/') %}
+            <span>🔗 Webhook URL for Razorpay Dashboard: <code style="background: #e2e8f0; padding: 0.15rem 0.4rem; border-radius: 4px; color: #0f172a;">{{ public_base_url }}/api/razorpay/webhook</code></span>
             <span>Events: <code>payment.captured</code>, <code>payment.failed</code></span>
           </div>
         </div>
