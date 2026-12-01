@@ -8,9 +8,9 @@ services:
       - key: PYTHON_VERSION
         value: 3.11.9
       - key: RAZORPAY_KEY_ID
-        value: rzp_test_U6dZC0nIfSP2LY
+        sync: false
       - key: RAZORPAY_KEY_SECRET
-        value: I85le1s6CBRiUHoXe54i497B
+        sync: false
       - key: ADMIN_EMAIL
         value: Pp274142@gmail.com
       - key: ADMIN_PASSWORD
