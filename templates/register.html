@@ -16,7 +16,7 @@
     </div>
 
     <!-- Role Selection Tabs: Farmer vs Buyer -->
-    <div class="auth-role-tabs" role="tablist" aria-label="Role Registration Options">
+    <div class="auth-role-tabs" role="tablist" aria-label="Role Registration Options" style="grid-template-columns: repeat(2, 1fr);">
       <button type="button" class="auth-tab {% if active_role == 'farmer' or not active_role or active_role not in ['farmer', 'buyer'] %}active{% endif %}" id="tabRegFarmer" onclick="switchRegRole('farmer')" role="tab" aria-selected="true" aria-controls="paneRegFarmer">
         <span class="tab-icon">👨‍🌾</span>
         <span class="tab-text">Farmer Sign Up</span>
@@ -25,15 +25,6 @@
         <span class="tab-icon">🛒</span>
         <span class="tab-text">Buyer Sign Up</span>
       </button>
-    </div>
-
-    <!-- Admin Registration Notice -->
-    <div class="admin-notice-box" style="margin-bottom: 1.25rem;">
-      <span class="notice-icon">🛡️</span>
-      <span class="notice-text">
-        <strong>Platform Admin?</strong> Admin accounts cannot be created publicly. 
-        <a href="{{ url_for('login_admin') }}" style="color: #1e3a8a; font-weight: 700; text-decoration: underline;">Go to Admin Login &rarr;</a>
-      </span>
     </div>
 
     <!-- 1. FARMER REGISTRATION PANE -->
@@ -65,7 +56,7 @@
             <div style="display: flex; gap: 8px;">
               <div class="input-with-icon" style="flex: 1;">
                 <span class="input-icon">✉️</span>
-                <input type="email" name="email" id="farmerEmail" class="form-control auth-input" placeholder="selvi.farms@gmail.com" required value="{{ email if active_role == 'farmer' else '' }}" oninput="onEmailFieldChange('farmer')">
+                <input type="email" name="email" id="farmerEmail" class="form-control auth-input" placeholder="Enter your email address" required value="{{ email if active_role == 'farmer' else '' }}" oninput="onEmailFieldChange('farmer')">
               </div>
               <button type="button" class="btn btn-outline-primary" id="btnSendFarmerOtp" onclick="sendRegOtp('farmer')" style="white-space: nowrap; font-size: 0.82rem; padding: 0 14px; font-weight: 700; border-radius: 8px; border: 1.5px solid #16a34a; color: #16a34a; background: #ffffff;">
                 <span>Send OTP</span>

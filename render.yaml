@@ -15,6 +15,8 @@ services:
         value: Pp274142@gmail.com
       - key: ADMIN_PASSWORD
         value: praveen16
+      - key: ADMIN_SECRET_CODE
+        value: FFR-ADMIN-2026
       - key: JWT_SECRET
         value: farmfresh_rescue_super_secure_jwt_token_secret_key_2026
       - key: MONGODB_URI

@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+
+{% block title %}Admin Access - FarmFresh Rescue{% endblock %}
+
+{% block content %}
+<div class="auth-page-wrapper">
+  <div class="auth-card auth-login-card" style="border-top: 4px solid #b91c1c;">
+
+    <!-- Brand Header -->
+    <div class="auth-header">
+      <div class="auth-logo-badge" style="background: linear-gradient(135deg, #fee2e2, #fecaca); border: 1.5px solid #fca5a5;">
+        <span class="auth-leaf">🛡️</span>
+      </div>
+      <h1 class="auth-title">Restricted Admin Portal</h1>
+      <p class="auth-subtitle">FarmFresh Rescue &bull; Authorized Administrator Verification</p>
+    </div>
+
+    <div class="admin-notice-box" style="margin-bottom: 1.25rem;">
+      <span class="notice-icon">🔐</span>
+      <span class="notice-text">Secret Access Code, Admin Email, and Master Password are required to enter the Platform Control Center.</span>
+    </div>
+
+    <form action="{{ url_for('login_post') }}" method="POST" class="auth-form" id="formAdmin" autocomplete="off">
+      <input type="hidden" name="role" value="admin">
+      <input type="hidden" name="next" value="{{ request.args.get('next', '') }}">
+
+      <div class="form-group">
+        <label class="form-label" for="adminSecretCode">Admin Secret Access Code <span class="required">*</span></label>
+        <div class="password-input-wrap">
+          <input type="password" name="admin_secret_code" id="adminSecretCode" class="form-control auth-input" placeholder="Enter secret access code" required autofocus autocomplete="off">
+          <button type="button" class="btn-toggle-pw" onclick="toggleAdminField('adminSecretCode', this)" aria-label="Toggle secret code visibility">👁️</button>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="adminEmail">Authorized Admin Email <span class="required">*</span></label>
+        <div class="input-with-icon">
+          <span class="input-icon">🛡️</span>
+          <input type="email" name="email" id="adminEmail" class="form-control auth-input" placeholder="Enter administrator email" required value="{{ email or '' }}" autocomplete="off">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="adminPassword">Admin Master Password <span class="required">*</span></label>
+        <div class="password-input-wrap">
+          <input type="password" name="password" id="adminPassword" class="form-control auth-input" placeholder="Enter master password" required autocomplete="off">
+          <button type="button" class="btn-toggle-pw" onclick="toggleAdminField('adminPassword', this)" aria-label="Toggle password visibility">👁️</button>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-danger btn-block btn-lg auth-submit-btn" id="btnAdminLogin" style="background: linear-gradient(135deg, #b91c1c, #991b1b);">
+        <span>Verify Secret Code & Access Control Center</span> &rarr;
+      </button>
+
+      <div class="auth-card-footer" style="color: #64748b; font-size: 0.8rem;">
+        Protected by Secret Access Code, bcrypt hashing & signed JWT tokens.
+      </div>
+    </form>
+
+  </div>
+</div>
+
+<script>
+function toggleAdminField(inputId, btn) {
+  const el = document.getElementById(inputId);
+  if (el) {
+    if (el.type === 'password') {
+      el.type = 'text';
+      btn.textContent = '🙈';
+    } else {
+      el.type = 'password';
+      btn.textContent = '👁️';
+    }
+  }
+}
+</script>
+{% endblock %}

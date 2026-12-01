@@ -1025,6 +1025,19 @@ def _perform_registration(data, target_role):
 # Authentication Web Routes
 # ==========================================
 
+def get_admin_secret_code():
+    """Return the configured Admin Secret Access Code required for administrator login."""
+    return (os.environ.get('ADMIN_SECRET_CODE') or 'FFR-ADMIN-2026').strip()
+
+def verify_admin_secret_code(provided_code):
+    """Constant-time verification of the Admin Secret Access Code."""
+    import hmac
+    expected = get_admin_secret_code()
+    provided = (provided_code or '').strip()
+    if not provided or not expected:
+        return False
+    return hmac.compare_digest(provided, expected)
+
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     if g.user:
@@ -1034,7 +1047,7 @@ def login():
         return login_post()
 
     active_role = request.args.get('role', 'farmer').lower()
-    if active_role not in ['farmer', 'buyer', 'admin']:
+    if active_role not in ['farmer', 'buyer']:
         active_role = 'farmer'
     return render_template('login.html', active_role=active_role)
 
@@ -1046,13 +1059,28 @@ def login_post():
     email = request.form.get('email', '').strip().lower()
     password = request.form.get('password', '')
     expected_role = request.form.get('role', '').strip().lower()
+    admin_secret_code = request.form.get('admin_secret_code', '').strip()
     remember_me = bool(request.form.get('remember_me'))
     next_url = request.form.get('next') or request.args.get('next')
 
-    ok, err_msg, user = _authenticate_credentials(email, password, expected_role or None)
-    if not ok:
-        flash(err_msg, "danger")
-        return render_template('login.html', active_role=expected_role or 'farmer', email=email)
+    # Enforce Secret Access Code for Administrator login
+    if expected_role == 'admin':
+        if not verify_admin_secret_code(admin_secret_code):
+            log_activity("Admin Login Blocked", f"Invalid secret code attempt for {email or 'unknown'}", email or 'anonymous')
+            flash("Invalid Admin Secret Access Code. Access denied.", "danger")
+            return render_template('admin_login.html', email=email), 403
+
+        ok, err_msg, user = _authenticate_credentials(email, password, 'admin')
+        if not ok:
+            flash(err_msg, "danger")
+            return render_template('admin_login.html', email=email), 401
+    else:
+        if expected_role not in ['farmer', 'buyer']:
+            expected_role = 'farmer'
+        ok, err_msg, user = _authenticate_credentials(email, password, expected_role)
+        if not ok or user['role'] == 'admin':
+            flash(err_msg if not ok else "Invalid email or password for this portal.", "danger")
+            return render_template('login.html', active_role=expected_role, email=email)
 
     log_activity("User Logged In", f"{user['role'].capitalize()} logged in: {user['email']}", user['email'])
     target_endpoint = _role_dashboard_endpoint(user['role'])
@@ -1089,7 +1117,9 @@ def login_buyer():
 @app.route('/login/admin')
 @app.route('/admin/login')
 def login_admin():
-    return render_template('login.html', active_role='admin')
+    if g.user and g.user['role'] == 'admin':
+        return redirect(url_for('admin_dashboard'))
+    return render_template('admin_login.html')
 
 @app.route('/register', methods=['GET', 'POST'])
 def register():
@@ -1547,7 +1577,10 @@ def api_login_admin():
     data = request.get_json(silent=True) or request.form
     email = data.get('email', '').strip().lower()
     password = data.get('password', '')
+    admin_secret_code = data.get('admin_secret_code', '').strip()
     remember_me = bool(data.get('remember_me'))
+    if not verify_admin_secret_code(admin_secret_code):
+        return jsonify({'success': False, 'error': 'Invalid Admin Secret Access Code'}), 403
     ok, err, user = _authenticate_credentials(email, password, 'admin')
     if not ok:
         return jsonify({'success': False, 'error': err}), 401

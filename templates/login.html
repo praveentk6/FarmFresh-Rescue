@@ -15,8 +15,8 @@
       <p class="auth-subtitle">{{ 'தமிழ்நாடு விவசாய விளைபொருள் நேரடி சந்தை • பூஜ்ஜிய இழப்பு' if lang == 'ta' else 'Tamil Nadu Agricultural Produce Direct Marketplace • Zero Waste' }}</p>
     </div>
 
-    <!-- Role Selection Tabs: Farmer, Buyer, Admin -->
-    <div class="auth-role-tabs" role="tablist" aria-label="Role Login Options">
+    <!-- Role Selection Tabs: Farmer & Buyer Only (Admin hidden from public login) -->
+    <div class="auth-role-tabs" role="tablist" aria-label="Role Login Options" style="grid-template-columns: repeat(2, 1fr);">
       <button type="button" class="auth-tab {% if active_role == 'farmer' or not active_role %}active{% endif %}" id="tabFarmer" onclick="switchLoginRole('farmer')" role="tab" aria-selected="true" aria-controls="paneFarmer">
         <span class="tab-icon">👨‍🌾</span>
         <span class="tab-text">{{ 'உழவர்' if lang == 'ta' else 'Farmer Login' }}</span>
@@ -24,10 +24,6 @@
       <button type="button" class="auth-tab {% if active_role == 'buyer' %}active{% endif %}" id="tabBuyer" onclick="switchLoginRole('buyer')" role="tab" aria-selected="false" aria-controls="paneBuyer">
         <span class="tab-icon">🛒</span>
         <span class="tab-text">{{ 'வாங்குபவர்' if lang == 'ta' else 'Buyer Login' }}</span>
-      </button>
-      <button type="button" class="auth-tab {% if active_role == 'admin' %}active{% endif %}" id="tabAdmin" onclick="switchLoginRole('admin')" role="tab" aria-selected="false" aria-controls="paneAdmin">
-        <span class="tab-icon">🛡️</span>
-        <span class="tab-text">{{ 'நிர்வாகி' if lang == 'ta' else 'Admin Login' }}</span>
       </button>
     </div>
 
@@ -37,7 +33,7 @@
         <span>👨‍🌾</span>
         <span>{{ 'விவசாயி போர்டல் • விளைபொருட்களை நேரடியாக விற்பனை செய்யுங்கள்' if lang == 'ta' else 'Farmer Portal • Sell fresh surplus crops directly' }}</span>
       </div>
-      <form action="{{ url_for('login_post') }}" method="POST" class="auth-form" id="formFarmer">
+      <form action="{{ url_for('login_post') }}" method="POST" class="auth-form" id="formFarmer" autocomplete="on">
         <input type="hidden" name="role" value="farmer">
         <input type="hidden" name="next" value="{{ request.args.get('next', '') }}">
 
@@ -45,14 +41,14 @@
           <label class="form-label" for="farmerEmail">{{ 'விவசாயி மின்னஞ்சல் முகவரி' if lang == 'ta' else 'Farmer Email Address' }} <span class="required">*</span></label>
           <div class="input-with-icon">
             <span class="input-icon">✉️</span>
-            <input type="email" name="email" id="farmerEmail" class="form-control auth-input" placeholder="selvi.farms@gmail.com" required autofocus value="{{ email if active_role == 'farmer' else '' }}" autocomplete="email">
+            <input type="email" name="email" id="farmerEmail" class="form-control auth-input" placeholder="{{ 'உங்கள் மின்னஞ்சல் முகவரியை உள்ளிடவும்' if lang == 'ta' else 'Enter your email address' }}" required autofocus value="{{ email if active_role == 'farmer' else '' }}" autocomplete="email">
           </div>
         </div>
 
         <div class="form-group">
           <label class="form-label" for="farmerPassword">{{ 'கடவுச்சொல்' if lang == 'ta' else 'Password' }} <span class="required">*</span></label>
           <div class="password-input-wrap">
-            <input type="password" name="password" id="farmerPassword" class="form-control auth-input" placeholder="••••••••" required autocomplete="current-password">
+            <input type="password" name="password" id="farmerPassword" class="form-control auth-input" placeholder="{{ 'கடவுச்சொல்லை உள்ளிடவும்' if lang == 'ta' else 'Enter your password' }}" required autocomplete="current-password">
             <button type="button" class="btn-toggle-pw" onclick="togglePasswordVisibility('farmerPassword', this)" aria-label="Toggle password visibility">👁️</button>
           </div>
         </div>
@@ -81,7 +77,7 @@
         <span>🛒</span>
         <span>{{ 'வாங்குபவர் போர்டல் • உள்ளூர் விவசாயிகளிடமிருந்து புதிய அறுவடைகளை வாங்குங்கள்' if lang == 'ta' else 'Buyer Portal • Procure fresh harvests from local farmers' }}</span>
       </div>
-      <form action="{{ url_for('login_post') }}" method="POST" class="auth-form" id="formBuyer">
+      <form action="{{ url_for('login_post') }}" method="POST" class="auth-form" id="formBuyer" autocomplete="on">
         <input type="hidden" name="role" value="buyer">
         <input type="hidden" name="next" value="{{ request.args.get('next', '') }}">
 
@@ -89,14 +85,14 @@
           <label class="form-label" for="buyerEmail">{{ 'வாங்குபவர் மின்னஞ்சல் முகவரி' if lang == 'ta' else 'Buyer Email Address' }} <span class="required">*</span></label>
           <div class="input-with-icon">
             <span class="input-icon">✉️</span>
-            <input type="email" name="email" id="buyerEmail" class="form-control auth-input" placeholder="saravana.hotel@gmail.com" required value="{{ email if active_role == 'buyer' else '' }}" autocomplete="email">
+            <input type="email" name="email" id="buyerEmail" class="form-control auth-input" placeholder="{{ 'உங்கள் மின்னஞ்சல் முகவரியை உள்ளிடவும்' if lang == 'ta' else 'Enter your email address' }}" required value="{{ email if active_role == 'buyer' else '' }}" autocomplete="email">
           </div>
         </div>
 
         <div class="form-group">
           <label class="form-label" for="buyerPassword">{{ 'கடவுச்சொல்' if lang == 'ta' else 'Password' }} <span class="required">*</span></label>
           <div class="password-input-wrap">
-            <input type="password" name="password" id="buyerPassword" class="form-control auth-input" placeholder="••••••••" required autocomplete="current-password">
+            <input type="password" name="password" id="buyerPassword" class="form-control auth-input" placeholder="{{ 'கடவுச்சொல்லை உள்ளிடவும்' if lang == 'ta' else 'Enter your password' }}" required autocomplete="current-password">
             <button type="button" class="btn-toggle-pw" onclick="togglePasswordVisibility('buyerPassword', this)" aria-label="Toggle password visibility">👁️</button>
           </div>
         </div>
@@ -119,63 +115,19 @@
       </form>
     </div>
 
-    <!-- 3. ADMIN LOGIN FORM -->
-    <div class="auth-role-pane {% if active_role == 'admin' %}active{% endif %}" id="paneAdmin">
-      <div class="role-badge role-badge-admin">
-        <span>🛡️</span>
-        <span>{{ 'நிர்வாகி போர்டல் • தளம் கண்காணிப்பு மற்றும் தணிக்கை' if lang == 'ta' else 'Administrator • Platform Waste Oversight & Audit' }}</span>
-      </div>
-      <div class="admin-notice-box">
-        <span class="notice-icon">🔒</span>
-        <span class="notice-text">{{ 'அங்கீகரிக்கப்பட்ட நிர்வாகி அணுகல் மட்டுமே அனுமதிக்கப்படுகிறது.' if lang == 'ta' else 'Restricted Platform Control Center. Only authorized administrator access permitted.' }}</span>
-      </div>
-
-      <form action="{{ url_for('login_post') }}" method="POST" class="auth-form" id="formAdmin">
-        <input type="hidden" name="role" value="admin">
-        <input type="hidden" name="next" value="{{ request.args.get('next', '') }}">
-
-        <div class="form-group">
-          <label class="form-label" for="adminEmail">{{ 'அங்கீகரிக்கப்பட்ட நிர்வாகி மின்னஞ்சல்' if lang == 'ta' else 'Authorized Admin Email' }} <span class="required">*</span></label>
-          <div class="input-with-icon">
-            <span class="input-icon">🛡️</span>
-            <input type="email" name="email" id="adminEmail" class="form-control auth-input" placeholder="Pp274142@gmail.com" required value="{{ email if active_role == 'admin' else '' }}" autocomplete="email">
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label" for="adminPassword">{{ 'நிர்வாகி கடவுச்சொல்' if lang == 'ta' else 'Admin Master Password' }} <span class="required">*</span></label>
-          <div class="password-input-wrap">
-            <input type="password" name="password" id="adminPassword" class="form-control auth-input" placeholder="••••••••" required autocomplete="current-password">
-            <button type="button" class="btn-toggle-pw" onclick="togglePasswordVisibility('adminPassword', this)" aria-label="Toggle password visibility">👁️</button>
-          </div>
-        </div>
-
-        <button type="submit" class="btn btn-danger btn-block btn-lg auth-submit-btn" id="btnAdminLogin" style="background: linear-gradient(135deg, #b91c1c, #991b1b);">
-          <span>{{ 'நிர்வாக கட்டுப்பாட்டு மையத்தை அணுகவும்' if lang == 'ta' else 'Access Admin Control Center' }}</span> &rarr;
-        </button>
-
-        <div class="auth-card-footer" style="color: #64748b; font-size: 0.8rem;">
-          {{ 'Bcrypt மற்றும் JWT குறியாக்கம் மூலம் பாதுகாக்கப்படுகிறது.' if lang == 'ta' else 'Protected by bcrypt hashing & signed JWT tokens. Authorized access only.' }}
-        </div>
-      </form>
-    </div>
-
   </div>
 </div>
 
 <script>
 function switchLoginRole(role) {
-  // Update Tabs
+  if (role !== 'farmer' && role !== 'buyer') role = 'farmer';
+
   document.getElementById('tabFarmer').classList.toggle('active', role === 'farmer');
   document.getElementById('tabBuyer').classList.toggle('active', role === 'buyer');
-  document.getElementById('tabAdmin').classList.toggle('active', role === 'admin');
 
-  // Update Panes
   document.getElementById('paneFarmer').classList.toggle('active', role === 'farmer');
   document.getElementById('paneBuyer').classList.toggle('active', role === 'buyer');
-  document.getElementById('paneAdmin').classList.toggle('active', role === 'admin');
 
-  // Update URL hash without reload
   if (history.replaceState) {
     history.replaceState(null, null, '#' + role);
   }
@@ -194,12 +146,19 @@ function togglePasswordVisibility(inputId, btn) {
   }
 }
 
-// Check initial hash on page load
 document.addEventListener('DOMContentLoaded', () => {
   const hash = window.location.hash.replace('#', '');
-  if (hash === 'buyer' || hash === 'admin' || hash === 'farmer') {
+  if (hash === 'buyer' || hash === 'farmer') {
     switchLoginRole(hash);
   }
+
+  // Hidden keyboard shortcut (Ctrl + Shift + A) for authorized administrators only
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey && e.shiftKey && (e.key === 'A' || e.key === 'a')) {
+      e.preventDefault();
+      window.location.href = "{{ url_for('login_admin') }}";
+    }
+  });
 });
 </script>
 {% endblock %}

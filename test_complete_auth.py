@@ -22,15 +22,25 @@ class TestCompleteAuthSystem(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertIn('/login', response.headers.get('Location', ''))
 
-    def test_02_login_page_renders_with_three_roles(self):
-        """Login page must display options for Farmer, Buyer, and Admin."""
+    def test_02_login_page_hides_admin_and_sample_data(self):
+        """Public login page must show only Farmer & Buyer (no Admin tab, no sample emails)."""
         response = self.client.get('/login')
         self.assertEqual(response.status_code, 200)
         html = response.data.decode('utf-8')
         self.assertIn("Farmer Login", html)
         self.assertIn("Buyer Login", html)
-        self.assertIn("Admin Login", html)
+        self.assertNotIn("Admin Login", html)
+        self.assertNotIn("selvi.farms", html)
+        self.assertNotIn("saravana.hotel", html)
+        self.assertNotIn("Pp274142", html)
         self.assertIn("FarmFresh", html)
+
+        # Hidden dedicated admin portal requires secret code
+        admin_res = self.client.get('/admin/login')
+        self.assertEqual(admin_res.status_code, 200)
+        admin_html = admin_res.data.decode('utf-8')
+        self.assertIn("admin_secret_code", admin_html)
+        self.assertNotIn("Pp274142", admin_html)
 
     def test_03_farmer_registration_web(self):
         """Farmer registration form validation and dashboard redirect."""
@@ -116,21 +126,46 @@ class TestCompleteAuthSystem(unittest.TestCase):
         self.assertNotEqual(res_api.status_code, 201)
 
     def test_06_single_authorized_admin_login(self):
-        """Admin login using configured credentials Pp274142@gmail.com / praveen16."""
+        """Admin login requires valid Secret Access Code + authorized credentials."""
         admin_email = os.environ.get('ADMIN_EMAIL', 'Pp274142@gmail.com').strip().lower()
         admin_pass = os.environ.get('ADMIN_PASSWORD', 'praveen16')
+        admin_secret = os.environ.get('ADMIN_SECRET_CODE', 'FFR-ADMIN-2026')
 
+        # 1. Missing / wrong secret code must be rejected with 403
+        bad_res = self.client.post('/login_post', data={
+            'role': 'admin',
+            'email': admin_email,
+            'password': admin_pass,
+            'admin_secret_code': 'WRONG-SECRET'
+        }, follow_redirects=False)
+        self.assertEqual(bad_res.status_code, 403)
+
+        # 2. Admin account must NOT be able to log in from public Farmer/Buyer tabs
+        pub_res = self.client.post('/login_post', data={
+            'role': 'farmer',
+            'email': admin_email,
+            'password': admin_pass
+        }, follow_redirects=False)
+        self.assertEqual(pub_res.status_code, 200)
+
+        # 3. Valid secret code + credentials succeeds
         data = {
             'role': 'admin',
             'email': admin_email,
-            'password': admin_pass
+            'password': admin_pass,
+            'admin_secret_code': admin_secret
         }
         res = self.client.post('/login_post', data=data, follow_redirects=False)
         self.assertEqual(res.status_code, 302)
         loc = res.headers.get('Location', '')
         self.assertTrue('/dashboard/admin' in loc or '/admin/dashboard' in loc)
 
-        # Test API endpoint
+        # 4. API endpoint also requires secret code
+        res_api_bad = self.client.post('/api/auth/login/admin', json={
+            'email': admin_email, 'password': admin_pass, 'admin_secret_code': 'BAD'
+        })
+        self.assertEqual(res_api_bad.status_code, 403)
+
         res_api = self.client.post('/api/auth/login/admin', json=data)
         self.assertEqual(res_api.status_code, 200)
         api_data = json.loads(res_api.data.decode('utf-8'))
