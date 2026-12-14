@@ -8,3 +8,8 @@ venv/
 .DS_Store
 Thumbs.db
 scratch/
+mobile/node_modules/
+mobile/.expo/
+mobile/dist/
+mobile/android/
+mobile/ios/

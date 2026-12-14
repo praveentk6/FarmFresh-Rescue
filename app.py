@@ -183,25 +183,32 @@ def validate_and_save_image(file_storage):
 def get_current_user():
     """
     Retrieve current logged-in user from:
-    1. Flask session
-    2. Signed JWT cookie ('farmfresh_auth_token')
-    3. Authorization header ('Bearer <jwt>')
+    1. Explicit Authorization header ('Bearer <jwt>') — takes priority for mobile/API clients
+    2. Flask session
+    3. Signed JWT cookie ('farmfresh_auth_token')
     """
     user = None
-    user_id = session.get('user_id')
 
-    # 1. Check Flask session
+    # 1. Explicit Authorization: Bearer <jwt> header takes priority (mobile / stateless API)
+    auth_header = (request.headers.get('Authorization') or '').strip()
+    if auth_header.startswith('Bearer '):
+        bearer_token = auth_header.split(' ', 1)[1].strip()
+        if bearer_token:
+            payload = auth_service.decode_jwt_token(bearer_token)
+            if payload and 'user_id' in payload:
+                user = auth_service.get_user_by_id(payload['user_id'])
+                if user and user.get('is_active') == 1:
+                    return user
+                return None
+
+    # 2. Check Flask session
+    user_id = session.get('user_id')
     if user_id:
         user = auth_service.get_user_by_id(user_id)
 
-    # 2. Check JWT token in cookie or Authorization header
+    # 3. Check JWT token in cookie
     if not user:
         jwt_token = request.cookies.get('farmfresh_auth_token')
-        if not jwt_token and request.headers.get('Authorization'):
-            auth_header = request.headers.get('Authorization', '').strip()
-            if auth_header.startswith('Bearer '):
-                jwt_token = auth_header.split(' ', 1)[1].strip()
-
         if jwt_token:
             payload = auth_service.decode_jwt_token(jwt_token)
             if payload and 'user_id' in payload:
@@ -211,7 +218,7 @@ def get_current_user():
                     session['user_name'] = user['name']
                     session['user_role'] = user['role']
 
-    # 3. Check active status
+    # 4. Check active status
     if user and user.get('is_active') == 0:
         session.clear()
         return None
@@ -220,6 +227,15 @@ def get_current_user():
 
 @app.before_request
 def load_request_state():
+    # Handle CORS preflight cleanly for React Native / Expo mobile & web clients
+    if request.method == 'OPTIONS' and request.path.startswith('/api/'):
+        resp = make_response('', 204)
+        resp.headers['Access-Control-Allow-Origin'] = request.headers.get('Origin', '*')
+        resp.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS'
+        resp.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization, X-Requested-With'
+        resp.headers['Access-Control-Allow-Credentials'] = 'true'
+        return resp
+
     # Language resolution: session -> cookie -> default 'en'
     if 'lang' not in session:
         session['lang'] = request.cookies.get('farmfresh_lang', 'en')
@@ -227,6 +243,15 @@ def load_request_state():
         session['lang'] = 'en'
     g.lang = session['lang']
     g.user = get_current_user()
+
+@app.after_request
+def add_mobile_cors_headers(response):
+    if request.path.startswith('/api/'):
+        response.headers['Access-Control-Allow-Origin'] = request.headers.get('Origin', '*')
+        response.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS'
+        response.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization, X-Requested-With'
+        response.headers['Access-Control-Allow-Credentials'] = 'true'
+    return response
 
 def calculate_listing_age(created_at_val):
     """Calculate days since listing was posted."""
@@ -6820,6 +6845,457 @@ def admin_delete_review_route(review_id):
     else:
         flash(f"⚠️ {msg}", "danger")
     return redirect(url_for('admin_dashboard') + '#reviews')
+
+# ============================================================================
+# REACT NATIVE MOBILE APP REST API ENDPOINTS (/api/mobile/*)
+# ============================================================================
+
+def _mobile_base_url():
+    base = request.host_url.rstrip('/')
+    if 'onrender.com' in base and base.startswith('http://'):
+        base = base.replace('http://', 'https://', 1)
+    return base
+
+def _serialize_mobile_listing(row):
+    item = dict(row)
+    photo_file = item.get('photo') or resolve_crop_photo(item.get('crop_name', ''), item.get('category', ''))
+    base = _mobile_base_url()
+    if photo_file.startswith(('http://', 'https://')):
+        item['photo_url'] = photo_file
+    elif photo_file.startswith('/'):
+        item['photo_url'] = base + photo_file
+    else:
+        item['photo_url'] = f"{base}/static/uploads/{photo_file}"
+    item['photo'] = photo_file
+    price = float(item.get('price_per_unit') or 0)
+    orig = float(item.get('original_price') or 0)
+    item['discount_percent'] = int(round(((orig - price) / orig) * 100)) if orig > price and orig > 0 else 0
+    urg = get_listing_urgency_info(item)
+    item['is_urgent'] = urg['is_urgent']
+    item['urgency_badge'] = urg['level']
+    _, age_label = calculate_listing_age(item.get('created_at'))
+    item['age_label'] = age_label
+    return item
+
+@app.route('/api/mobile/home', methods=['GET'])
+def api_mobile_home():
+    """Mobile home dashboard summary: KPIs, urgent rescue highlights, and fresh harvests."""
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("SELECT COUNT(*) FROM listings WHERE status = 'Available'")
+    available_count = cursor.fetchone()[0]
+    cursor.execute("""
+        SELECT COUNT(*) FROM listings
+        WHERE status = 'Available'
+          AND ((julianday('now') - julianday(created_at)) >= 3 OR urgency_level = 'Urgent Sale')
+    """)
+    urgent_count = cursor.fetchone()[0]
+    cursor.execute("SELECT COUNT(*) FROM listings WHERE status = 'Sold'")
+    rescued_count = cursor.fetchone()[0]
+    cursor.execute("SELECT COUNT(*) FROM users WHERE is_active = 1")
+    total_users = cursor.fetchone()[0]
+
+    cursor.execute("""
+        SELECT l.*, COALESCE(u.is_verified_seller, 0) AS is_verified_seller,
+               COALESCE(u.seller_rating, 4.8) AS seller_rating,
+               COALESCE(u.total_reviews, 0) AS total_reviews
+        FROM listings l
+        LEFT JOIN users u ON l.farmer_id = u.id
+        WHERE l.status = 'Available'
+          AND ((julianday('now') - julianday(l.created_at)) >= 3 OR l.urgency_level = 'Urgent Sale')
+        ORDER BY (CASE WHEN l.urgency_level = 'Urgent Sale' THEN 0 ELSE 1 END), l.id ASC
+        LIMIT 10
+    """)
+    urgent_items = [_serialize_mobile_listing(r) for r in cursor.fetchall()]
+
+    cursor.execute("""
+        SELECT l.*, COALESCE(u.is_verified_seller, 0) AS is_verified_seller,
+               COALESCE(u.seller_rating, 4.8) AS seller_rating,
+               COALESCE(u.total_reviews, 0) AS total_reviews
+        FROM listings l
+        LEFT JOIN users u ON l.farmer_id = u.id
+        WHERE l.status = 'Available'
+        ORDER BY l.created_at DESC
+        LIMIT 8
+    """)
+    fresh_items = [_serialize_mobile_listing(r) for r in cursor.fetchall()]
+    conn.close()
+
+    return jsonify({
+        'success': True,
+        'stats': {
+            'available_count': available_count,
+            'urgent_count': urgent_count,
+            'rescued_count': rescued_count,
+            'total_users': total_users
+        },
+        'urgent_listings': urgent_items,
+        'fresh_listings': fresh_items,
+        'districts': TN_DISTRICTS,
+        'categories': CROP_CATEGORIES
+    }), 200
+
+@app.route('/api/mobile/listings', methods=['GET'])
+def api_mobile_listings():
+    """Search & filter produce listings (supports Urgent Rescue mode)."""
+    q = request.args.get('q', '').strip()
+    category = request.args.get('category', '').strip()
+    district = request.args.get('district', '').strip()
+    urgency = request.args.get('urgency', '').strip()
+    sort_by = request.args.get('sort', 'urgent').strip()
+
+    conn = get_db()
+    cursor = conn.cursor()
+    query = """
+        SELECT l.*, COALESCE(u.is_verified_seller, 0) AS is_verified_seller,
+               COALESCE(u.seller_rating, 4.8) AS seller_rating,
+               COALESCE(u.total_reviews, 0) AS total_reviews
+        FROM listings l
+        LEFT JOIN users u ON l.farmer_id = u.id
+        WHERE l.status = 'Available'
+    """
+    params = []
+    if q:
+        like = f"%{q}%"
+        query += " AND (l.crop_name LIKE ? OR l.district LIKE ? OR l.village_town LIKE ? OR l.farmer_name LIKE ?)"
+        params.extend([like, like, like, like])
+    if category and category != 'All':
+        query += " AND l.category = ?"
+        params.append(category)
+    if district and district != 'All':
+        query += " AND l.district = ?"
+        params.append(district)
+    if urgency == 'urgent_only':
+        query += " AND ((julianday('now') - julianday(l.created_at)) >= 3 OR l.urgency_level = 'Urgent Sale')"
+
+    if sort_by == 'price_low':
+        query += " ORDER BY l.price_per_unit ASC"
+    elif sort_by == 'price_high':
+        query += " ORDER BY l.price_per_unit DESC"
+    elif sort_by == 'newest':
+        query += " ORDER BY l.created_at DESC"
+    else:
+        query += " ORDER BY (CASE WHEN l.urgency_level = 'Urgent Sale' THEN 0 ELSE 1 END), l.id ASC"
+
+    cursor.execute(query + " LIMIT 60", params)
+    items = [_serialize_mobile_listing(r) for r in cursor.fetchall()]
+    conn.close()
+    return jsonify({'success': True, 'count': len(items), 'listings': items}), 200
+
+@app.route('/api/mobile/rescue-products', methods=['GET'])
+def api_mobile_rescue_products():
+    """Return Rescue Market products with full photo URLs for React Native."""
+    q = request.args.get('q', '').strip()
+    category = request.args.get('category', 'All').strip()
+    district = request.args.get('district', 'All').strip()
+    sort_by = request.args.get('sort', 'recent').strip()
+
+    filters = {'category': category, 'district': district, 'search_q': q}
+    products = get_shared_rescue_products(filters, sort_by=sort_by)
+    base = _mobile_base_url()
+    serialized = []
+    for p in products:
+        item = dict(p)
+        photo_file = item.get('photo') or resolve_crop_photo(item.get('product_name', ''), item.get('category', ''))
+        item['photo_url'] = photo_file if photo_file.startswith(('http://', 'https://')) else f"{base}/static/uploads/{photo_file}"
+        serialized.append(item)
+    return jsonify({'success': True, 'count': len(serialized), 'products': serialized}), 200
+
+@app.route('/api/mobile/listing/<int:listing_id>', methods=['GET'])
+def api_mobile_listing_detail(listing_id):
+    """Detailed product payload with seller info, stock, and buyer reviews."""
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT l.*, COALESCE(u.is_verified_seller, 0) AS is_verified_seller,
+               COALESCE(u.seller_rating, 4.8) AS seller_rating,
+               COALESCE(u.total_reviews, 0) AS total_reviews,
+               u.location AS seller_location
+        FROM listings l
+        LEFT JOIN users u ON l.farmer_id = u.id
+        WHERE l.id = ?
+    """, (listing_id,))
+    row = cursor.fetchone()
+    conn.close()
+    if not row:
+        return jsonify({'success': False, 'error': 'Listing not found'}), 404
+
+    item = _serialize_mobile_listing(row)
+    item['available_stock'] = get_available_stock(listing_id)
+    reviews = get_product_reviews(crop_name=item['crop_name'], farmer_id=item['farmer_id'])
+    rating_summary = get_product_rating_summary(crop_name=item['crop_name'], farmer_id=item['farmer_id'])
+    return jsonify({
+        'success': True,
+        'listing': item,
+        'reviews': [dict(r) for r in reviews] if reviews else [],
+        'rating_summary': rating_summary
+    }), 200
+
+@app.route('/api/mobile/orders/create', methods=['POST'])
+def api_mobile_create_order():
+    """Create a pending direct checkout order from mobile for UPI QR, Razorpay, or COD."""
+    if not g.user:
+        return jsonify({'success': False, 'error': 'Authentication required'}), 401
+
+    data = request.get_json(silent=True) or {}
+    listing_id = data.get('listing_id')
+    rescue_product_id = data.get('rescue_product_id')
+
+    if not listing_id and rescue_product_id:
+        listing_id = ensure_listing_for_rescue_product(int(rescue_product_id))
+    if not listing_id:
+        return jsonify({'success': False, 'error': 'listing_id or rescue_product_id is required'}), 400
+
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM listings WHERE id = ?", (int(listing_id),))
+    listing = cursor.fetchone()
+    if not listing:
+        conn.close()
+        return jsonify({'success': False, 'error': 'Produce listing not found'}), 404
+
+    avail = get_available_stock(listing['id'])
+    if avail <= 0:
+        conn.close()
+        return jsonify({'success': False, 'error': 'This produce is currently sold out'}), 400
+
+    try:
+        qty = float(data.get('quantity') or min(10.0, avail))
+    except (ValueError, TypeError):
+        qty = min(10.0, avail)
+    qty = max(1.0, min(qty, avail))
+
+    delivery_mode = (data.get('delivery_mode') or 'pickup').strip().lower()
+    delivery_pref = 'Agri-Logistics Delivery' if delivery_mode == 'delivery' else 'Direct Farmgate Pickup'
+    delivery_charges = 60.0 if delivery_mode == 'delivery' else 0.0
+    delivery_addr = (data.get('delivery_address') or g.user.get('location') or 'Farmgate Pickup').strip()
+    subtotal = round(qty * float(listing['price_per_unit']), 2)
+    total_amount = round(subtotal + delivery_charges, 2)
+
+    cursor.execute("""
+        INSERT INTO enquiries (
+            listing_id, buyer_id, buyer_name, buyer_phone, buyer_email,
+            offered_price, requested_quantity, delivery_preference,
+            total_price, delivery_charges, delivery_address, message,
+            status, payment_status, payment_method
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', 'Unpaid', 'Online')
+    """, (
+        listing['id'], g.user['id'], g.user['name'], g.user.get('phone') or '9876543210',
+        g.user['email'], listing['price_per_unit'], qty, delivery_pref,
+        subtotal, delivery_charges, delivery_addr,
+        f"Mobile app direct order for {qty} {listing['unit']} of {listing['crop_name']}."
+    ))
+    order_id = cursor.lastrowid
+    conn.commit()
+    conn.close()
+
+    base = _mobile_base_url()
+    return jsonify({
+        'success': True,
+        'order_id': order_id,
+        'listing_id': listing['id'],
+        'crop_name': listing['crop_name'],
+        'quantity': qty,
+        'unit': listing['unit'],
+        'subtotal': subtotal,
+        'delivery_charges': delivery_charges,
+        'total_amount': total_amount,
+        'qr_image_url': f"{base}/static/images/farmfresh_razorpay_qr.png"
+    }), 201
+
+@app.route('/api/mobile/buyer/dashboard', methods=['GET'])
+def api_mobile_buyer_dashboard():
+    """Return full Buyer Dashboard data (orders, meetings, reschedules, reviews, notifications)."""
+    if not g.user:
+        return jsonify({'success': False, 'error': 'Authentication required'}), 401
+
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT e.*, l.crop_name, l.unit, l.photo, l.district, l.village_town,
+               l.farmer_name, l.farmer_phone, l.farmer_id
+        FROM enquiries e
+        JOIN listings l ON e.listing_id = l.id
+        WHERE e.buyer_id = ?
+        ORDER BY e.created_at DESC LIMIT 40
+    """, (g.user['id'],))
+    orders = []
+    base = _mobile_base_url()
+    for r in cursor.fetchall():
+        o = dict(r)
+        pf = o.get('photo') or resolve_crop_photo(o.get('crop_name', ''), '')
+        o['photo_url'] = pf if pf.startswith(('http://', 'https://')) else f"{base}/static/uploads/{pf}"
+        orders.append(o)
+    conn.close()
+
+    meetings = get_buyer_meetings(g.user['id'])
+    reschedules = get_reschedule_requests_for_user(g.user['id'], 'buyer')
+    reviews = get_buyer_reviews_submitted(g.user['id'])
+    notifications = get_user_notifications(g.user['id'], limit=20)
+
+    return jsonify({
+        'success': True,
+        'user': {
+            'id': g.user['id'],
+            'name': g.user['name'],
+            'email': g.user['email'],
+            'phone': g.user.get('phone'),
+            'role': g.user['role'],
+            'district': g.user.get('district'),
+            'location': g.user.get('location')
+        },
+        'stats': {
+            'total_orders': len(orders),
+            'delivered_orders': sum(1 for o in orders if o.get('status') in ('Delivered', 'Completed')),
+            'meetings_count': len(meetings),
+            'reviews_count': len(reviews)
+        },
+        'orders': orders,
+        'meetings': [dict(m) for m in meetings],
+        'reschedules': [dict(r) for r in reschedules],
+        'reviews': [dict(r) for r in reviews],
+        'notifications': [dict(n) for n in notifications]
+    }), 200
+
+@app.route('/api/mobile/farmer/dashboard', methods=['GET'])
+def api_mobile_farmer_dashboard():
+    """Return full Seller/Farmer Dashboard data (listings, orders, meetings, verification, reviews)."""
+    if not g.user:
+        return jsonify({'success': False, 'error': 'Authentication required'}), 401
+
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM listings WHERE farmer_id = ? ORDER BY created_at DESC LIMIT 40", (g.user['id'],))
+    listings = [_serialize_mobile_listing(r) for r in cursor.fetchall()]
+
+    cursor.execute("""
+        SELECT e.*, l.crop_name, l.unit, l.photo
+        FROM enquiries e
+        JOIN listings l ON e.listing_id = l.id
+        WHERE l.farmer_id = ?
+        ORDER BY e.created_at DESC LIMIT 40
+    """, (g.user['id'],))
+    orders = [dict(r) for r in cursor.fetchall()]
+    conn.close()
+
+    meetings = get_farmer_meetings(g.user['id'])
+    reschedules = get_reschedule_requests_for_user(g.user['id'], 'farmer')
+    verification = get_seller_verification_by_farmer_id(g.user['id'])
+    reviews = get_farmer_reviews(g.user['id'])
+    rating_summary = get_farmer_rating_summary(g.user['id'])
+    notifications = get_user_notifications(g.user['id'], limit=20)
+
+    total_rev = sum(float(o.get('total_price') or 0) for o in orders if o.get('payment_status') == 'Paid' or o.get('status') in ('Delivered', 'Completed'))
+
+    return jsonify({
+        'success': True,
+        'user': {
+            'id': g.user['id'],
+            'name': g.user['name'],
+            'email': g.user['email'],
+            'phone': g.user.get('phone'),
+            'role': g.user['role'],
+            'district': g.user.get('district'),
+            'is_verified_seller': g.user.get('is_verified_seller', 0),
+            'verification_status': g.user.get('verification_status', 'Not Verified')
+        },
+        'stats': {
+            'total_listings': len(listings),
+            'active_listings': sum(1 for l in listings if l.get('status') == 'Available'),
+            'total_orders': len(orders),
+            'total_revenue': round(total_rev, 2),
+            'avg_rating': rating_summary.get('average_rating', 0) if rating_summary else 0,
+            'total_reviews': rating_summary.get('total_reviews', 0) if rating_summary else 0
+        },
+        'listings': listings,
+        'orders': orders,
+        'meetings': [dict(m) for m in meetings],
+        'reschedules': [dict(r) for r in reschedules],
+        'verification': dict(verification) if verification else None,
+        'reviews': [dict(r) for r in reviews],
+        'notifications': [dict(n) for n in notifications]
+    }), 200
+
+@app.route('/api/mobile/farmer/listings', methods=['POST'])
+def api_mobile_farmer_add_listing():
+    """Allow Farmer/Seller to publish a new produce listing directly from React Native."""
+    if not g.user or g.user['role'] not in ('farmer', 'admin'):
+        return jsonify({'success': False, 'error': 'Farmer authentication required'}), 403
+
+    data = request.get_json(silent=True) or {}
+    crop_name = (data.get('crop_name') or '').strip()
+    category = (data.get('category') or 'Vegetables').strip()
+    district = (data.get('district') or g.user.get('district') or 'Coimbatore').strip()
+    village_town = (data.get('village_town') or g.user.get('location') or district).strip()
+    pin_code = (data.get('pin_code') or g.user.get('pin_code') or '641001').strip()
+    unit = (data.get('unit') or 'kg').strip()
+    urgency_level = (data.get('urgency_level') or 'Normal').strip()
+    description = (data.get('description') or f"Fresh farm harvest: {crop_name}").strip()
+
+    try:
+        qty_val = float(data.get('quantity') or data.get('quantity_kg') or 0)
+        price_val = float(data.get('price_per_unit') or data.get('price_per_kg') or 0)
+        orig_price_val = float(data.get('original_price') or round(price_val * 1.3, 2))
+    except (ValueError, TypeError):
+        return jsonify({'success': False, 'error': 'Valid quantity and price are required'}), 400
+
+    if not crop_name or qty_val <= 0 or price_val <= 0:
+        return jsonify({'success': False, 'error': 'Crop name, positive quantity, and positive price are required'}), 400
+
+    harvest_date = (data.get('harvest_date') or date.today().strftime('%Y-%m-%d')).strip()
+    photo_filename = resolve_crop_photo(crop_name, category)
+    now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    lat_val, lng_val, _ = get_coordinates_for_location(village_town, district)
+
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("""
+        INSERT INTO listings (
+            farmer_id, crop_name, category, photo, quantity, unit, price_per_unit,
+            original_price, harvest_date, village_town, district, state, pin_code,
+            farmer_name, farmer_phone, whatsapp_number, description, urgency_level,
+            status, rescued_from_waste, latitude, longitude, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Tamil Nadu', ?, ?, ?, ?, ?, ?, 'Available', 0, ?, ?, ?, ?)
+    """, (
+        g.user['id'], crop_name, category, photo_filename, qty_val, unit, price_val,
+        orig_price_val, harvest_date, village_town, district, pin_code,
+        g.user['name'], g.user.get('phone') or '9876543210', g.user.get('phone') or '9876543210',
+        description, urgency_level, lat_val, lng_val, now_str, now_str
+    ))
+    new_id = cursor.lastrowid
+    conn.commit()
+    conn.close()
+
+    create_notification(
+        g.user['id'],
+        f"🌱 Product Listed for Sale: {crop_name}",
+        f"Your {qty_val} {unit} of {crop_name} at ₹{price_val}/{unit} is live from mobile!",
+        "info",
+        url_for('listing_detail', listing_id=new_id)
+    )
+    try:
+        email_service.send_product_listed_for_sale_email(
+            farmer_email=g.user.get('email', ''),
+            farmer_name=g.user['name'],
+            crop_name=crop_name,
+            category=category,
+            quantity=qty_val,
+            unit=unit,
+            price_per_unit=price_val,
+            district=district,
+            product_url=_mobile_base_url() + url_for('listing_detail', listing_id=new_id),
+            is_rescue=(urgency_level == 'Urgent Sale')
+        )
+    except Exception:
+        pass
+
+    return jsonify({'success': True, 'listing_id': new_id, 'photo': photo_filename, 'message': 'Produce listed successfully!'}), 201
+
+@app.route('/api/mobile/market-prices', methods=['GET'])
+def api_mobile_market_prices():
+    """Live Tamil Nadu Mandi market prices for React Native."""
+    prices = get_market_prices()
+    return jsonify({'success': True, 'prices': [dict(p) for p in prices]}), 200
 
 # ==========================================
 # Error Handlers

@@ -1,0 +1,35 @@
+{
+  "expo": {
+    "name": "FarmFresh Rescue",
+    "slug": "farmfresh-rescue",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#15803d"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.farmfresh.rescue"
+    },
+    "android": {
+      "package": "com.farmfresh.rescue",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#15803d"
+      },
+      "permissions": [
+        "INTERNET"
+      ]
+    },
+    "extra": {
+      "apiBaseUrl": "https://farmfresh-rescue.onrender.com"
+    },
+    "plugins": [
+      "expo-asset"
+    ]
+  }
+}
