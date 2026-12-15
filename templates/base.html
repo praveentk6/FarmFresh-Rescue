@@ -5,6 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
   <title>{% block title %}{{ _t('brand_name') }} - Connect Farmers & Nearby Buyers to Reduce Agricultural Waste{% endblock %}</title>
   <meta name="description" content="{% block meta_desc %}Real-time marketplace connecting Tamil Nadu farmers with nearby hotels, shops, and bulk buyers to prevent crop loss and rescue unsold harvests.{% endblock %}">
+
+  <!-- Mobile App / PWA Configuration -->
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#15803d">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="FarmFresh Rescue">
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/app-icon-192.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='images/app-icon-192.png') }}">
   
   <!-- Favicon & Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -687,8 +697,161 @@
   </aside>
   {% endif %}
 
+  {% if current_user and not is_auth_page %}
+  <!-- Mobile App-Style Fixed Bottom Navigation Bar (Visible only on Mobile <= 768px) -->
+  <style>
+    .ffr-mobile-tabbar { display: none; }
+    .ffr-pwa-install-bar { display: none; }
+    @media (max-width: 768px) {
+      body { padding-bottom: 72px !important; }
+      .ffr-mobile-tabbar {
+        display: flex;
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        height: 62px;
+        background: #ffffff;
+        border-top: 1px solid #e2e8f0;
+        box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.08);
+        z-index: 9990;
+        align-items: center;
+        justify-content: space-around;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+      }
+      .ffr-mobile-tab {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-decoration: none;
+        color: #64748b;
+        font-size: 10px;
+        font-weight: 700;
+        gap: 2px;
+        padding: 6px 2px;
+      }
+      .ffr-mobile-tab span.ico { font-size: 19px; line-height: 1.1; }
+      .ffr-mobile-tab.active { color: #15803d; }
+      .chatbot-container { bottom: 76px !important; }
+      .user-profile-dock { bottom: 76px !important; }
+    }
+    .ffr-pwa-install-bar {
+      position: fixed;
+      bottom: 70px;
+      left: 12px;
+      right: 12px;
+      background: #14532d;
+      color: #ffffff;
+      border-radius: 14px;
+      padding: 12px 14px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+      z-index: 9995;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .ffr-pwa-install-bar button.install-go {
+      background: #22c55e;
+      color: #052e16;
+      border: none;
+      border-radius: 9px;
+      padding: 7px 12px;
+      font-weight: 800;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .ffr-pwa-install-bar button.install-close {
+      background: transparent;
+      color: #bbf7d0;
+      border: none;
+      font-size: 18px;
+      cursor: pointer;
+    }
+  </style>
+  <nav class="ffr-mobile-tabbar" aria-label="Mobile App Navigation">
+    <a href="{{ url_for('marketplace_home') }}" class="ffr-mobile-tab {% if request.endpoint in ['marketplace_home', 'index'] %}active{% endif %}">
+      <span class="ico">🌾</span><span>Home</span>
+    </a>
+    <a href="{{ url_for('browse_listings', urgency='urgent_only') }}" class="ffr-mobile-tab {% if request.args.get('urgency') == 'urgent_only' %}active{% endif %}">
+      <span class="ico">⚡</span><span>Rescue</span>
+    </a>
+    <a href="{{ url_for('browse_listings') }}" class="ffr-mobile-tab {% if request.endpoint == 'browse_listings' and request.args.get('urgency') != 'urgent_only' %}active{% endif %}">
+      <span class="ico">🛒</span><span>Market</span>
+    </a>
+    {% if current_user['role'] == 'admin' %}
+      <a href="{{ url_for('admin_dashboard') }}" class="ffr-mobile-tab {% if request.endpoint == 'admin_dashboard' %}active{% endif %}">
+        <span class="ico">🛡️</span><span>Admin</span>
+      </a>
+    {% elif current_user['role'] == 'farmer' %}
+      <a href="{{ url_for('farmer_dashboard') }}" class="ffr-mobile-tab {% if request.endpoint == 'farmer_dashboard' %}active{% endif %}">
+        <span class="ico">👨‍🌾</span><span>Seller</span>
+      </a>
+    {% else %}
+      <a href="{{ url_for('buyer_dashboard') }}" class="ffr-mobile-tab {% if request.endpoint == 'buyer_dashboard' %}active{% endif %}">
+        <span class="ico">📦</span><span>Orders</span>
+      </a>
+    {% endif %}
+    <a href="{{ url_for('profile_view') }}" class="ffr-mobile-tab {% if request.endpoint == 'profile_view' %}active{% endif %}">
+      <span class="ico">👤</span><span>Profile</span>
+    </a>
+  </nav>
+  {% endif %}
+
+  <!-- Smart PWA Install App Banner (Only shown on supported mobile browsers, hidden inside React Native app) -->
+  <div id="ffrPwaInstallBar" class="ffr-pwa-install-bar">
+    <div style="font-size:12px;line-height:1.3;">
+      <strong>🌾 Install FarmFresh Rescue App</strong><br>
+      <span style="color:#dcfce7;font-size:11px;">Add to your home screen for full-screen mobile app access</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;">
+      <button type="button" id="ffrPwaInstallBtn" class="install-go">Install</button>
+      <button type="button" id="ffrPwaInstallDismiss" class="install-close" aria-label="Dismiss">&times;</button>
+    </div>
+  </div>
+
   <!-- Main JavaScript File -->
   <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+  <script>
+    (function() {
+      // Register PWA Service Worker
+      if ('serviceWorker' in navigator && !navigator.userAgent.includes('FarmFreshApp')) {
+        window.addEventListener('load', function() {
+          navigator.serviceWorker.register('/sw.js').catch(function() {});
+        });
+      }
+      // Show Install App prompt in mobile browser (not inside React Native WebView)
+      var deferredPrompt = null;
+      var bar = document.getElementById('ffrPwaInstallBar');
+      var btn = document.getElementById('ffrPwaInstallBtn');
+      var dismiss = document.getElementById('ffrPwaInstallDismiss');
+      window.addEventListener('beforeinstallprompt', function(e) {
+        if (navigator.userAgent.includes('FarmFreshApp')) return;
+        e.preventDefault();
+        deferredPrompt = e;
+        if (bar && !sessionStorage.getItem('ffr_pwa_dismissed')) {
+          bar.style.display = 'flex';
+        }
+      });
+      if (btn) {
+        btn.addEventListener('click', function() {
+          if (!deferredPrompt) return;
+          deferredPrompt.prompt();
+          deferredPrompt.userChoice.finally(function() {
+            deferredPrompt = null;
+            if (bar) bar.style.display = 'none';
+          });
+        });
+      }
+      if (dismiss) {
+        dismiss.addEventListener('click', function() {
+          sessionStorage.setItem('ffr_pwa_dismissed', '1');
+          if (bar) bar.style.display = 'none';
+        });
+      }
+    })();
+  </script>
   {% block extra_scripts %}{% endblock %}
 </body>
 </html>

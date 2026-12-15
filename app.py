@@ -6,7 +6,7 @@ from datetime import datetime, date, timedelta
 from functools import wraps
 from flask import (
     Flask, render_template, request, redirect, url_for, flash,
-    session, g, abort, jsonify, make_response, send_file
+    session, g, abort, jsonify, make_response, send_file, send_from_directory
 )
 import io
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -7291,6 +7291,21 @@ def api_mobile_farmer_add_listing():
         pass
 
     return jsonify({'success': True, 'listing_id': new_id, 'photo': photo_filename, 'message': 'Produce listed successfully!'}), 201
+
+@app.route('/manifest.json')
+def pwa_manifest():
+    """Serve PWA Web App Manifest for Android / Chrome Installable Mobile App."""
+    resp = send_from_directory(os.path.join(app.root_path, 'static'), 'manifest.json', mimetype='application/manifest+json')
+    resp.headers['Cache-Control'] = 'public, max-age=3600'
+    return resp
+
+@app.route('/sw.js')
+def pwa_service_worker():
+    """Serve PWA Service Worker from root scope."""
+    resp = send_from_directory(os.path.join(app.root_path, 'static'), 'sw.js', mimetype='application/javascript')
+    resp.headers['Service-Worker-Allowed'] = '/'
+    resp.headers['Cache-Control'] = 'no-cache'
+    return resp
 
 @app.route('/api/mobile/market-prices', methods=['GET'])
 def api_mobile_market_prices():

@@ -1,0 +1,46 @@
+{
+  "name": "FarmFresh Rescue",
+  "short_name": "FarmFresh",
+  "description": "Real-Time Produce Waste Reduction & Direct Tamil Nadu Farm Marketplace for Buyers, Farmers, and Admins.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f0fdf4",
+  "theme_color": "#15803d",
+  "categories": ["shopping", "food", "business"],
+  "icons": [
+    {
+      "src": "/static/images/app-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/static/images/app-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Urgent Rescue",
+      "short_name": "Rescue",
+      "url": "/rescue-products",
+      "icons": [{ "src": "/static/images/app-icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Rescue Market",
+      "short_name": "Market",
+      "url": "/listings",
+      "icons": [{ "src": "/static/images/app-icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Waste Analytics",
+      "short_name": "Analytics",
+      "url": "/analytics",
+      "icons": [{ "src": "/static/images/app-icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}
