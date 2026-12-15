@@ -7755,6 +7755,121 @@ def api_mobile_admin_broadcast():
         'fail_count': fail_count
     }), 200 if ok else 400
 
+@app.route('/api/mobile/buyer/requirements', methods=['GET', 'POST'])
+def api_mobile_buyer_requirements():
+    """List or post Buyer Procurement Requirements from React Native."""
+    if not g.user or g.user['role'] not in ('buyer', 'admin'):
+        return jsonify({'success': False, 'error': 'Buyer authentication required'}), 403
+
+    if request.method == 'GET':
+        conn = get_db()
+        rows = conn.execute(
+            "SELECT * FROM buyer_requirements WHERE buyer_id = ? ORDER BY created_at DESC LIMIT 50",
+            (g.user['id'],)
+        ).fetchall()
+        conn.close()
+        return jsonify({'success': True, 'requirements': [dict(r) for r in rows]}), 200
+
+    data = request.get_json(silent=True) or {}
+    crop_name = (data.get('crop_name') or '').strip()
+    category = (data.get('category') or 'Vegetables').strip()
+    business_type = (data.get('business_type') or g.user.get('user_type') or 'Supermarkets').strip()
+    unit = (data.get('unit') or 'kg').strip()
+    district = (data.get('district') or g.user.get('district') or 'Chennai').strip()
+    village_town = (data.get('village_town') or g.user.get('location') or district).strip()
+    contact_phone = (data.get('contact_phone') or g.user.get('phone') or '').strip()
+    notes = (data.get('notes') or '').strip()
+
+    try:
+        qty_val = float(data.get('required_quantity') or 0)
+    except (ValueError, TypeError):
+        qty_val = 0
+
+    if not crop_name or qty_val <= 0 or not district:
+        return jsonify({'success': False, 'error': 'Crop name, positive required quantity, and district are required.'}), 400
+
+    target_price_val = None
+    if data.get('target_price') not in (None, ''):
+        try:
+            target_price_val = float(data.get('target_price'))
+        except (ValueError, TypeError):
+            pass
+
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("""
+        INSERT INTO buyer_requirements (
+            buyer_id, buyer_name, business_type, crop_name, category,
+            required_quantity, unit, target_price, village_town, district,
+            state, contact_phone, notes, status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Tamil Nadu', ?, ?, 'Active')
+    """, (
+        g.user['id'], g.user['name'], business_type, crop_name, category,
+        qty_val, unit, target_price_val, village_town, district, contact_phone, notes
+    ))
+    new_id = cursor.lastrowid
+    conn.commit()
+    conn.close()
+
+    log_activity("Buyer Requirement Posted (Mobile)", f"Requirement #{new_id}: {qty_val} {unit} of {crop_name} in {district}")
+    return jsonify({'success': True, 'requirement_id': new_id, 'message': 'Requirement posted! Nearby farmers can now contact you.'}), 201
+
+@app.route('/api/mobile/buyer/requirements/<int:req_id>', methods=['DELETE'])
+def api_mobile_delete_buyer_requirement(req_id):
+    """Delete a Buyer Procurement Requirement from React Native."""
+    if not g.user or g.user['role'] not in ('buyer', 'admin'):
+        return jsonify({'success': False, 'error': 'Buyer authentication required'}), 403
+
+    conn = get_db()
+    cursor = conn.cursor()
+    row = cursor.execute("SELECT buyer_id FROM buyer_requirements WHERE id = ?", (req_id,)).fetchone()
+    if not row:
+        conn.close()
+        return jsonify({'success': False, 'error': 'Requirement not found'}), 404
+    if row['buyer_id'] != g.user['id'] and g.user['role'] != 'admin':
+        conn.close()
+        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
+
+    cursor.execute("DELETE FROM buyer_requirements WHERE id = ?", (req_id,))
+    conn.commit()
+    conn.close()
+    return jsonify({'success': True, 'message': 'Requirement removed'}), 200
+
+@app.route('/api/mobile/meetings/schedule', methods=['POST'])
+def api_mobile_schedule_meeting():
+    """Allow Buyer to schedule a direct Meet & Buy farm visit from React Native."""
+    if not g.user or g.user['role'] not in ('buyer', 'admin'):
+        return jsonify({'success': False, 'error': 'Buyer authentication required'}), 403
+
+    data = request.get_json(silent=True) or {}
+    try:
+        product_id = int(data.get('product_id') or 0)
+        qty_val = float(data.get('required_quantity') or 0)
+    except (ValueError, TypeError):
+        return jsonify({'success': False, 'error': 'Valid product_id and quantity are required'}), 400
+
+    proposed_date = (data.get('proposed_date') or '').strip()
+    proposed_time = (data.get('proposed_time') or '10:00 AM').strip()
+    meeting_location = (data.get('meeting_location') or 'Farm Gate').strip()
+    buyer_notes = (data.get('buyer_notes') or '').strip()
+
+    if not product_id or qty_val <= 0 or not proposed_date:
+        return jsonify({'success': False, 'error': 'Product, quantity, and proposed date (YYYY-MM-DD) are required'}), 400
+
+    res = create_direct_meeting(
+        buyer_id=g.user['id'],
+        product_id=product_id,
+        required_quantity=qty_val,
+        proposed_date=proposed_date,
+        proposed_time=proposed_time,
+        meeting_location=meeting_location,
+        buyer_notes=buyer_notes
+    )
+    ok, msg = res[0], res[1]
+    if not ok:
+        return jsonify({'success': False, 'error': msg}), 400
+    return jsonify({'success': True, 'message': msg}), 201
+
 # ==========================================
 # Error Handlers
 # ==========================================

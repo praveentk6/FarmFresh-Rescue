@@ -8,7 +8,7 @@ import { apiRequest } from '../config/api';
 import StatusBadge from '../components/StatusBadge';
 import { COLORS, SHADOW } from '../theme/theme';
 
-export default function BuyerDashboardScreen() {
+export default function BuyerDashboardScreen({ navigation }) {
   const [data, setData] = useState(null);
   const [tab, setTab] = useState('orders'); // orders | meetings | reviews | notifications
   const [loading, setLoading] = useState(true);
@@ -173,7 +173,40 @@ export default function BuyerDashboardScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
-        <Text style={styles.title}>🛒 Buyer Dashboard</Text>
+        <View style={styles.rowBetween}>
+          <Text style={styles.title}>🛒 Buyer Dashboard</Text>
+          <TouchableOpacity
+            style={styles.postReqBtn}
+            onPress={() => navigation?.navigate('PostRequirement')}
+          >
+            <Text style={styles.postReqBtnText}>➕ + Post Requirement</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Buyer Navbar Feature Strip matching Web Header */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }} contentContainerStyle={{ gap: 6 }}>
+          <TouchableOpacity style={styles.buyerNavPill} onPress={() => navigation?.navigate('MarketTab', { initialUrgent: false })}>
+            <Text style={styles.buyerNavText}>🥕 Browse Produce</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.buyerNavPill, { backgroundColor: COLORS.urgentSoft, borderColor: COLORS.urgentBorder }]} onPress={() => navigation?.navigate('MarketTab', { initialUrgent: true })}>
+            <Text style={[styles.buyerNavText, { color: COLORS.urgent }]}>⚡ Urgent Rescue</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.buyerNavPill, { backgroundColor: COLORS.primarySoft, borderColor: COLORS.primaryBorder }]} onPress={() => navigation?.navigate('RescueMarket')}>
+            <Text style={[styles.buyerNavText, { color: COLORS.primaryDeep }]}>🛒 Rescue Market</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.buyerNavPill} onPress={() => setTab('orders')}>
+            <Text style={styles.buyerNavText}>📦 My Orders / Enquiries</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.buyerNavPill, { backgroundColor: COLORS.buyerSoft, borderColor: COLORS.buyerBorder }]} onPress={() => navigation?.navigate('PostRequirement')}>
+            <Text style={[styles.buyerNavText, { color: '#0369a1' }]}>➕ + Post Requirement</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.buyerNavPill} onPress={() => navigation?.navigate('MeetFarmers')}>
+            <Text style={styles.buyerNavText}>🤝 Meet Farmers</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.buyerNavPill} onPress={() => setTab('notifications')}>
+            <Text style={styles.buyerNavText}>🔔 Alerts ({notifications.length})</Text>
+          </TouchableOpacity>
+        </ScrollView>
         <View style={styles.kpiRow}>
           <View style={styles.kpi}><Text style={styles.kpiVal}>{stats.total_orders ?? 0}</Text><Text style={styles.kpiLbl}>Orders</Text></View>
           <View style={styles.kpi}><Text style={[styles.kpiVal, { color: COLORS.primary }]}>{stats.delivered_orders ?? 0}</Text><Text style={styles.kpiLbl}>Delivered</Text></View>
@@ -363,7 +396,14 @@ export default function BuyerDashboardScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: COLORS.bg },
   header: { backgroundColor: '#fff', padding: 16, borderBottomWidth: 1, borderColor: COLORS.border },
-  title: { fontSize: 20, fontWeight: '900', color: COLORS.text, marginBottom: 12 },
+  title: { fontSize: 19, fontWeight: '900', color: COLORS.text, marginBottom: 8 },
+  postReqBtn: { backgroundColor: COLORS.buyerBlue, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 10, marginBottom: 8 },
+  postReqBtnText: { color: '#fff', fontSize: 11, fontWeight: '800' },
+  buyerNavPill: {
+    backgroundColor: '#f8fafc', borderWidth: 1, borderColor: COLORS.border,
+    paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999,
+  },
+  buyerNavText: { fontSize: 11, fontWeight: '800', color: COLORS.text },
   kpiRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
   kpi: { flex: 1, backgroundColor: '#f8fafc', borderRadius: 10, padding: 8, alignItems: 'center', borderWidth: 1, borderColor: COLORS.border },
   kpiVal: { fontSize: 17, fontWeight: '900', color: COLORS.text },

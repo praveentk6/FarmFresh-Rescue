@@ -21,6 +21,9 @@ import FindBuyersScreen from '../screens/FindBuyersScreen';
 import MandiRatesScreen from '../screens/MandiRatesScreen';
 import DemandTrendsScreen from '../screens/DemandTrendsScreen';
 import MeetAndSellScreen from '../screens/MeetAndSellScreen';
+import PostRequirementScreen from '../screens/PostRequirementScreen';
+import MeetFarmersScreen from '../screens/MeetFarmersScreen';
+import RescueMarketScreen from '../screens/RescueMarketScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 
 const Stack = createNativeStackNavigator();
@@ -152,6 +155,9 @@ export default function AppNavigator() {
             <Stack.Screen name="MandiRates" component={MandiRatesScreen} options={{ title: 'Tamil Nadu Mandi Rates' }} />
             <Stack.Screen name="DemandTrends" component={DemandTrendsScreen} options={{ title: 'AI Demand Trends' }} />
             <Stack.Screen name="MeetAndSell" component={MeetAndSellScreen} options={{ title: 'Meet & Sell Hub' }} />
+            <Stack.Screen name="PostRequirement" component={PostRequirementScreen} options={{ title: '+ Post Requirement' }} />
+            <Stack.Screen name="MeetFarmers" component={MeetFarmersScreen} options={{ title: 'Meet Farmers' }} />
+            <Stack.Screen name="RescueMarket" component={RescueMarketScreen} options={{ title: 'Rescue Market' }} />
           </>
         )}
       </Stack.Navigator>

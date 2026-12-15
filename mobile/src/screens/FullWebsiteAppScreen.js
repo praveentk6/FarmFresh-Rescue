@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  View, Text, StyleSheet, TouchableOpacity, ActivityIndicator,
+  View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollView,
   BackHandler, Linking, Modal, TextInput, Alert, Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -255,6 +255,35 @@ export default function FullWebsiteAppScreen({ onSwitchToNative }) {
               </TouchableOpacity>
             </View>
 
+            <ScrollView style={{ maxHeight: 440 }} showsVerticalScrollIndicator={false}>
+            <Text style={styles.sectionLbl}>🛒 BUYER PROCUREMENT TOOLS</Text>
+            <View style={styles.quickGrid}>
+              <TouchableOpacity style={styles.qBtn} onPress={() => navigatePath('/listings')}>
+                <Text style={styles.qText}>🥕 Browse Produce</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.qBtn, { borderColor: COLORS.urgentBorder, backgroundColor: COLORS.urgentSoft }]} onPress={() => navigatePath('/listings?urgency=urgent_only')}>
+                <Text style={[styles.qText, { color: COLORS.urgent }]}>⚡ Urgent Rescue</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.qBtn, { borderColor: COLORS.primaryBorder, backgroundColor: COLORS.primarySoft }]} onPress={() => navigatePath('/rescue-products')}>
+                <Text style={[styles.qText, { color: COLORS.primaryDeep }]}>🛒 Rescue Market</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.qBtn} onPress={() => navigatePath('/dashboard/buyer#buyerOrdersSection')}>
+                <Text style={styles.qText}>📦 Orders / Enquiries</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.qBtn, { borderColor: COLORS.buyerBorder, backgroundColor: COLORS.buyerSoft }]} onPress={() => navigatePath('/dashboard/buyer#postRequirementSection')}>
+                <Text style={[styles.qText, { color: '#0369a1' }]}>➕ + Post Requirement</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.qBtn} onPress={() => navigatePath('/find-sellers')}>
+                <Text style={styles.qText}>🤝 Meet Farmers</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.qBtn} onPress={() => navigatePath('/notifications')}>
+                <Text style={styles.qText}>🔔 Notifications</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.qBtn} onPress={() => navigatePath('/set-language/ta')}>
+                <Text style={styles.qText}>🌐 தமிழ் / EN</Text>
+              </TouchableOpacity>
+            </View>
+
             <Text style={styles.sectionLbl}>👨‍🌾 SELLER / FARMER TOOLS</Text>
             <View style={styles.quickGrid}>
               <TouchableOpacity style={[styles.qBtn, { borderColor: COLORS.primaryBorder, backgroundColor: COLORS.primarySoft }]} onPress={() => navigatePath('/listing/add')}>
@@ -277,14 +306,8 @@ export default function FullWebsiteAppScreen({ onSwitchToNative }) {
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.sectionLbl}>MARKETPLACE &amp; ADMIN</Text>
+            <Text style={styles.sectionLbl}>ADMIN &amp; ANALYTICS</Text>
             <View style={styles.quickGrid}>
-              <TouchableOpacity style={styles.qBtn} onPress={() => navigatePath('/')}>
-                <Text style={styles.qText}>🏠 Home</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.qBtn} onPress={() => navigatePath('/listings?urgency=urgent_only')}>
-                <Text style={styles.qText}>⚡ Urgent Rescue</Text>
-              </TouchableOpacity>
               <TouchableOpacity style={styles.qBtn} onPress={() => navigatePath('/analytics')}>
                 <Text style={styles.qText}>📊 Analytics</Text>
               </TouchableOpacity>
@@ -292,6 +315,7 @@ export default function FullWebsiteAppScreen({ onSwitchToNative }) {
                 <Text style={styles.qText}>🛡️ Admin Login</Text>
               </TouchableOpacity>
             </View>
+            </ScrollView>
 
             <Text style={styles.sectionLbl}>BACKEND SERVER</Text>
             <TextInput

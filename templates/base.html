@@ -790,6 +790,25 @@
       <a href="{{ url_for('list_direct_meetings') }}" class="ffr-mobile-tab {% if request.endpoint == 'list_direct_meetings' %}active{% endif %}">
         <span class="ico">🤝</span><span>Meet</span>
       </a>
+    {% elif current_user['role'] == 'buyer' %}
+      <a href="{{ url_for('browse_listings') }}" class="ffr-mobile-tab {% if request.endpoint == 'browse_listings' and request.args.get('urgency') != 'urgent_only' %}active{% endif %}">
+        <span class="ico">🥕</span><span>Browse</span>
+      </a>
+      <a href="{{ url_for('browse_listings', urgency='urgent_only') }}" class="ffr-mobile-tab {% if request.args.get('urgency') == 'urgent_only' %}active{% endif %}">
+        <span class="ico">⚡</span><span>Urgent</span>
+      </a>
+      <a href="{{ url_for('browse_rescue_products') }}" class="ffr-mobile-tab {% if request.endpoint == 'browse_rescue_products' %}active{% endif %}">
+        <span class="ico">🛒</span><span>Rescue</span>
+      </a>
+      <a href="{{ url_for('buyer_dashboard') }}#buyerOrdersSection" class="ffr-mobile-tab {% if request.endpoint == 'buyer_dashboard' %}active{% endif %}">
+        <span class="ico">📦</span><span>Orders</span>
+      </a>
+      <a href="{{ url_for('buyer_dashboard') }}#postRequirementSection" class="ffr-mobile-tab">
+        <span class="ico">➕</span><span>+ Req</span>
+      </a>
+      <a href="{{ url_for('find_sellers') }}" class="ffr-mobile-tab {% if request.endpoint in ['find_sellers', 'list_direct_meetings'] %}active{% endif %}">
+        <span class="ico">🤝</span><span>Meet</span>
+      </a>
     {% else %}
       <a href="{{ url_for('marketplace_home') }}" class="ffr-mobile-tab {% if request.endpoint in ['marketplace_home', 'index'] %}active{% endif %}">
         <span class="ico">🌾</span><span>Home</span>
@@ -800,15 +819,9 @@
       <a href="{{ url_for('browse_listings') }}" class="ffr-mobile-tab {% if request.endpoint == 'browse_listings' and request.args.get('urgency') != 'urgent_only' %}active{% endif %}">
         <span class="ico">🛒</span><span>Market</span>
       </a>
-      {% if current_user['role'] == 'admin' %}
-        <a href="{{ url_for('admin_dashboard') }}" class="ffr-mobile-tab {% if request.endpoint == 'admin_dashboard' %}active{% endif %}">
-          <span class="ico">🛡️</span><span>Admin</span>
-        </a>
-      {% else %}
-        <a href="{{ url_for('buyer_dashboard') }}" class="ffr-mobile-tab {% if request.endpoint == 'buyer_dashboard' %}active{% endif %}">
-          <span class="ico">📦</span><span>Orders</span>
-        </a>
-      {% endif %}
+      <a href="{{ url_for('admin_dashboard') }}" class="ffr-mobile-tab {% if request.endpoint == 'admin_dashboard' %}active{% endif %}">
+        <span class="ico">🛡️</span><span>Admin</span>
+      </a>
       <a href="{{ url_for('profile_view') }}" class="ffr-mobile-tab {% if request.endpoint == 'profile_view' %}active{% endif %}">
         <span class="ico">👤</span><span>Profile</span>
       </a>

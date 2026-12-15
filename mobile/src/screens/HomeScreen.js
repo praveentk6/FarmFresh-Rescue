@@ -111,6 +111,28 @@ export default function HomeScreen({ navigation }) {
           >
             <Text style={styles.quickPillText}>⚡ Urgent Rescue</Text>
           </TouchableOpacity>
+          {user?.role === 'buyer' && (
+            <>
+              <TouchableOpacity
+                style={[styles.quickPill, { backgroundColor: COLORS.primarySoft, borderColor: COLORS.primaryBorder }]}
+                onPress={() => navigation.navigate('RescueMarket')}
+              >
+                <Text style={styles.quickPillText}>🛒 Rescue Market</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.quickPill, { backgroundColor: COLORS.buyerSoft, borderColor: COLORS.buyerBorder }]}
+                onPress={() => navigation.navigate('PostRequirement')}
+              >
+                <Text style={[styles.quickPillText, { color: '#0369a1' }]}>➕ + Post Requirement</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.quickPill}
+                onPress={() => navigation.navigate('MeetFarmers')}
+              >
+                <Text style={styles.quickPillText}>🤝 Meet Farmers</Text>
+              </TouchableOpacity>
+            </>
+          )}
           <TouchableOpacity
             style={styles.quickPill}
             onPress={() => navigation.navigate('FindBuyers')}
