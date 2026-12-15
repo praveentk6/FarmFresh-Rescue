@@ -6837,7 +6837,8 @@ def farmer_reviews_view():
 @admin_required
 def admin_delete_review_route(review_id):
     """Admin moderates/removes an inappropriate review."""
-    ok, msg = delete_buyer_review(review_id)
+    res = delete_buyer_review(review_id)
+    ok, msg = res[0], res[1]
     if request.is_json:
         return jsonify({'success': ok, 'message': msg}), (200 if ok else 400)
     if ok:
@@ -7270,7 +7271,7 @@ def api_mobile_farmer_add_listing():
         g.user['id'],
         f"🌱 Product Listed for Sale: {crop_name}",
         f"Your {qty_val} {unit} of {crop_name} at ₹{price_val}/{unit} is live from mobile!",
-        "info",
+        "success",
         url_for('listing_detail', listing_id=new_id)
     )
     try:
@@ -7296,6 +7297,448 @@ def api_mobile_market_prices():
     """Live Tamil Nadu Mandi market prices for React Native."""
     prices = get_market_prices()
     return jsonify({'success': True, 'prices': [dict(p) for p in prices]}), 200
+
+@app.route('/api/mobile/farmer/listings/<int:listing_id>', methods=['PUT'])
+def api_mobile_farmer_update_listing(listing_id):
+    """Allow Farmer/Seller (or Admin) to update an existing produce listing from React Native."""
+    if not g.user or g.user['role'] not in ('farmer', 'admin'):
+        return jsonify({'success': False, 'error': 'Farmer authentication required'}), 403
+
+    data = request.get_json(silent=True) or {}
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM listings WHERE id = ?", (listing_id,))
+    row = cursor.fetchone()
+    if not row:
+        conn.close()
+        return jsonify({'success': False, 'error': 'Listing not found'}), 404
+    if g.user['role'] != 'admin' and row['farmer_id'] != g.user['id']:
+        conn.close()
+        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
+
+    crop_name = (data.get('crop_name') or row['crop_name']).strip()
+    try:
+        quantity = float(data.get('quantity') if data.get('quantity') is not None else row['quantity'])
+        price_per_unit = float(data.get('price_per_unit') if data.get('price_per_unit') is not None else row['price_per_unit'])
+    except (ValueError, TypeError):
+        conn.close()
+        return jsonify({'success': False, 'error': 'Invalid quantity or price'}), 400
+
+    status = (data.get('status') or row['status']).strip()
+    urgency_level = (data.get('urgency_level') or row['urgency_level'] or 'Normal').strip()
+    district = (data.get('district') or row['district'] or 'Coimbatore').strip()
+    description = (data.get('description') if data.get('description') is not None else row['description']) or ''
+    now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+
+    cursor.execute("""
+        UPDATE listings
+        SET crop_name = ?, quantity = ?, price_per_unit = ?, status = ?,
+            urgency_level = ?, district = ?, description = ?, updated_at = ?
+        WHERE id = ?
+    """, (crop_name, quantity, price_per_unit, status, urgency_level, district, description, now_str, listing_id))
+    conn.commit()
+    conn.close()
+    return jsonify({'success': True, 'message': 'Listing updated successfully'}), 200
+
+@app.route('/api/mobile/farmer/listings/<int:listing_id>', methods=['DELETE'])
+def api_mobile_farmer_delete_listing(listing_id):
+    """Allow Farmer/Seller (or Admin) to delete their own produce listing from React Native."""
+    if not g.user or g.user['role'] not in ('farmer', 'admin'):
+        return jsonify({'success': False, 'error': 'Farmer authentication required'}), 403
+
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("SELECT farmer_id, crop_name FROM listings WHERE id = ?", (listing_id,))
+    row = cursor.fetchone()
+    if not row:
+        conn.close()
+        return jsonify({'success': False, 'error': 'Listing not found'}), 404
+    if g.user['role'] != 'admin' and row['farmer_id'] != g.user['id']:
+        conn.close()
+        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
+
+    cursor.execute("DELETE FROM listings WHERE id = ?", (listing_id,))
+    conn.commit()
+    conn.close()
+    return jsonify({'success': True, 'message': f"Deleted listing '{row['crop_name']}'"}), 200
+
+@app.route('/api/mobile/farmer/verification', methods=['POST'])
+def api_mobile_farmer_verification():
+    """Submit or re-submit Seller Verification details from React Native."""
+    if not g.user or g.user['role'] not in ('farmer', 'admin'):
+        return jsonify({'success': False, 'error': 'Farmer authentication required'}), 403
+
+    data = request.get_json(silent=True) or request.form or {}
+    seller_name = (data.get('seller_name') or g.user.get('name') or '').strip()
+    mobile_number = (data.get('mobile_number') or g.user.get('phone') or '').strip()
+    email_val = (data.get('email') or g.user.get('email') or '').strip()
+    farm_name = (data.get('farm_name') or '').strip()
+    farm_address = (data.get('farm_address') or '').strip()
+    district = (data.get('district') or g.user.get('district') or 'Coimbatore').strip()
+    document_type = (data.get('document_type') or 'Farmer ID / Uzhavar Attai').strip()
+    document_number = (data.get('document_number') or '').strip()
+
+    if not seller_name or not mobile_number or not farm_name or not farm_address:
+        return jsonify({'success': False, 'error': 'Full name, mobile number, farm/business name, and address are required.'}), 400
+
+    doc_path = None
+    if 'document_file' in request.files:
+        doc_path = save_verification_file(request.files['document_file'])
+    if not doc_path:
+        doc_path = f"mobile_id_ref:{document_number}" if document_number else "mobile_submitted"
+
+    res = submit_seller_verification(
+        farmer_id=g.user['id'],
+        seller_name=seller_name,
+        mobile_number=mobile_number,
+        farm_name=farm_name,
+        farm_address=farm_address,
+        farm_location=farm_address,
+        district=district,
+        document_type=document_type,
+        document_number=document_number,
+        document_file=doc_path,
+        email=email_val
+    )
+    ok, msg = res[0], res[1]
+    if not ok:
+        return jsonify({'success': False, 'error': msg}), 400
+
+    create_notification(
+        g.user['id'],
+        "🛡️ Seller Verification Submitted",
+        f"Your verification request for {farm_name} is now Pending Verification by Admin.",
+        "info",
+        url_for('farmer_dashboard')
+    )
+    log_activity("Seller Verification Submitted (Mobile)", f"Farmer {seller_name} submitted verification for {farm_name}")
+    return jsonify({'success': True, 'message': msg}), 201
+
+@app.route('/api/mobile/analytics', methods=['GET'])
+def api_mobile_analytics():
+    """Live Produce Waste Prevention & Rescue Impact Analytics for React Native."""
+    conn = get_db()
+    cursor = conn.cursor()
+
+    cursor.execute("SELECT COUNT(*) FROM listings")
+    total_listings = cursor.fetchone()[0] or 0
+
+    cursor.execute("SELECT COUNT(*) FROM listings WHERE status = 'Available'")
+    active_listings = cursor.fetchone()[0] or 0
+
+    cursor.execute("SELECT COUNT(*) FROM listings WHERE status = 'Available' AND urgency_level = 'Urgent Sale'")
+    urgent_listings = cursor.fetchone()[0] or 0
+
+    cursor.execute("SELECT COUNT(*), COALESCE(SUM(quantity), 0), COALESCE(SUM(quantity * price_per_unit), 0) FROM listings WHERE rescued_from_waste = 1 OR status = 'Sold'")
+    rescued_row = cursor.fetchone()
+    rescued_lots = rescued_row[0] or 0
+    rescued_kg = float(rescued_row[1] or 0)
+    rescued_value = float(rescued_row[2] or 0)
+
+    cursor.execute("SELECT COUNT(*), COALESCE(SUM(requested_quantity), 0), COALESCE(SUM(total_price), 0) FROM enquiries WHERE status IN ('Confirmed', 'Delivered', 'Completed', 'Accepted')")
+    ord_row = cursor.fetchone()
+    completed_orders = ord_row[0] or 0
+    ordered_kg = float(ord_row[1] or 0)
+    ordered_value = float(ord_row[2] or 0)
+
+    total_kg_saved = round(rescued_kg + ordered_kg, 1)
+    total_value_saved = round(rescued_value + ordered_value, 0)
+    co2_prevented_kg = round(total_kg_saved * 2.5, 1)
+
+    cursor.execute("""
+        SELECT category, COUNT(*) AS lots, COALESCE(SUM(quantity), 0) AS qty
+        FROM listings
+        GROUP BY category
+        ORDER BY lots DESC
+        LIMIT 8
+    """)
+    categories = [dict(r) for r in cursor.fetchall()]
+
+    cursor.execute("""
+        SELECT district, COUNT(*) AS lots, COALESCE(SUM(quantity), 0) AS qty
+        FROM listings
+        WHERE district IS NOT NULL AND district != ''
+        GROUP BY district
+        ORDER BY lots DESC
+        LIMIT 10
+    """)
+    districts = [dict(r) for r in cursor.fetchall()]
+
+    cursor.execute("SELECT COUNT(*) FROM users WHERE role = 'farmer'")
+    farmers_count = cursor.fetchone()[0] or 0
+    cursor.execute("SELECT COUNT(*) FROM users WHERE role = 'buyer'")
+    buyers_count = cursor.fetchone()[0] or 0
+    conn.close()
+
+    return jsonify({
+        'success': True,
+        'summary': {
+            'total_listings': total_listings,
+            'active_listings': active_listings,
+            'urgent_listings': urgent_listings,
+            'rescued_lots': rescued_lots,
+            'completed_orders': completed_orders,
+            'total_kg_saved': total_kg_saved,
+            'total_value_saved': total_value_saved,
+            'co2_prevented_kg': co2_prevented_kg,
+            'farmers_count': farmers_count,
+            'buyers_count': buyers_count
+        },
+        'categories': categories,
+        'districts': districts
+    }), 200
+
+@app.route('/api/mobile/buyers-directory', methods=['GET'])
+def api_mobile_buyers_directory():
+    """Directory of registered Tamil Nadu buyers (Hotels, Supermarkets, Wholesalers) for React Native."""
+    q = (request.args.get('q') or '').strip().lower()
+    district = (request.args.get('district') or '').strip()
+
+    conn = get_db()
+    cursor = conn.cursor()
+    sql = """
+        SELECT id, name, email, phone, location, district, user_type AS buyer_type, created_at
+        FROM users
+        WHERE role = 'buyer' AND is_active = 1
+    """
+    params = []
+    if district and district != 'All':
+        sql += " AND district = ?"
+        params.append(district)
+    sql += " ORDER BY created_at DESC LIMIT 60"
+    cursor.execute(sql, params)
+    rows = [dict(r) for r in cursor.fetchall()]
+    conn.close()
+
+    if q:
+        rows = [
+            b for b in rows
+            if q in (b.get('name') or '').lower()
+            or q in (b.get('business_name') or '').lower()
+            or q in (b.get('district') or '').lower()
+            or q in (b.get('buyer_type') or '').lower()
+        ]
+
+    return jsonify({'success': True, 'count': len(rows), 'buyers': rows}), 200
+
+@app.route('/api/mobile/admin/dashboard', methods=['GET'])
+def api_mobile_admin_dashboard():
+    """Complete Admin Command Center payload for React Native."""
+    if not g.user or g.user['role'] != 'admin':
+        return jsonify({'success': False, 'error': 'Administrator authentication required'}), 403
+
+    base = _mobile_base_url()
+    conn = get_db()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        SELECT id, name, email, phone, role, district, location, user_type AS buyer_type,
+               is_active, email_verified, is_verified_seller, verification_status, created_at
+        FROM users
+        WHERE role != 'admin'
+        ORDER BY created_at DESC LIMIT 100
+    """)
+    users = [dict(r) for r in cursor.fetchall()]
+
+    cursor.execute("""
+        SELECT id, crop_name, category, quantity, unit, price_per_unit, district,
+               farmer_name, urgency_level, status, created_at
+        FROM listings
+        ORDER BY created_at DESC LIMIT 60
+    """)
+    listings = [dict(r) for r in cursor.fetchall()]
+
+    cursor.execute("""
+        SELECT e.id, e.listing_id, e.buyer_name, e.buyer_phone, e.requested_quantity,
+               e.total_price, e.status, e.payment_status, e.created_at,
+               l.crop_name, l.unit, l.farmer_name, l.district
+        FROM enquiries e
+        LEFT JOIN listings l ON e.listing_id = l.id
+        ORDER BY e.created_at DESC LIMIT 60
+    """)
+    orders = [dict(r) for r in cursor.fetchall()]
+
+    cursor.execute("SELECT id, action, details, user_email, created_at FROM activity_logs ORDER BY created_at DESC LIMIT 40")
+    logs = [dict(r) for r in cursor.fetchall()]
+
+    cursor.execute("SELECT COUNT(*) FROM users WHERE role = 'farmer'")
+    farmers_count = cursor.fetchone()[0] or 0
+    cursor.execute("SELECT COUNT(*) FROM users WHERE role = 'buyer'")
+    buyers_count = cursor.fetchone()[0] or 0
+    cursor.execute("SELECT COUNT(*) FROM listings WHERE status = 'Available'")
+    active_listings = cursor.fetchone()[0] or 0
+    cursor.execute("SELECT COUNT(*) FROM listings WHERE status = 'Available' AND urgency_level = 'Urgent Sale'")
+    urgent_listings = cursor.fetchone()[0] or 0
+    cursor.execute("SELECT COUNT(*), COALESCE(SUM(total_price), 0) FROM enquiries")
+    ord_agg = cursor.fetchone()
+    total_orders = ord_agg[0] or 0
+    total_revenue = float(ord_agg[1] or 0)
+    conn.close()
+
+    verifications_raw = get_all_seller_verifications('all')
+    verifications = []
+    for v in verifications_raw:
+        vd = dict(v)
+        doc_file = vd.get('document_file')
+        if doc_file and (doc_file.startswith(('http://', 'https://')) or 'uploads/' in doc_file):
+            vd['document_url'] = doc_file if doc_file.startswith(('http://', 'https://')) else f"{base}/static/{doc_file}"
+        else:
+            vd['document_url'] = None
+        verifications.append(vd)
+
+    reviews = [dict(r) for r in get_all_buyer_reviews(limit=80)]
+    pending_verifications = sum(1 for v in verifications if v.get('status') == 'Pending Verification')
+
+    return jsonify({
+        'success': True,
+        'admin': {
+            'id': g.user['id'],
+            'name': g.user['name'],
+            'email': g.user['email'],
+            'role': 'admin'
+        },
+        'stats': {
+            'total_users': farmers_count + buyers_count,
+            'farmers_count': farmers_count,
+            'buyers_count': buyers_count,
+            'active_listings': active_listings,
+            'urgent_listings': urgent_listings,
+            'total_orders': total_orders,
+            'total_revenue': round(total_revenue, 0),
+            'pending_verifications': pending_verifications,
+            'total_reviews': len(reviews),
+            'razorpay_mode': get_razorpay_mode()
+        },
+        'users': users,
+        'verifications': verifications,
+        'listings': listings,
+        'orders': orders,
+        'reviews': reviews,
+        'activity_logs': logs
+    }), 200
+
+@app.route('/api/mobile/admin/verifications/<int:verification_id>/review', methods=['POST'])
+def api_mobile_admin_review_verification(verification_id):
+    """Admin Approve or Reject a seller verification request from React Native."""
+    if not g.user or g.user['role'] != 'admin':
+        return jsonify({'success': False, 'error': 'Administrator authentication required'}), 403
+
+    data = request.get_json(silent=True) or {}
+    action = (data.get('action') or '').strip().lower()
+    rejection_reason = (data.get('rejection_reason') or '').strip()
+    if action not in ('approve', 'reject'):
+        return jsonify({'success': False, 'error': 'Action must be approve or reject'}), 400
+    if action == 'reject' and not rejection_reason:
+        return jsonify({'success': False, 'error': 'Please provide a rejection reason'}), 400
+
+    res = admin_review_seller_verification(
+        verification_id=verification_id,
+        admin_id=g.user['id'],
+        action=action,
+        rejection_reason=rejection_reason if action == 'reject' else None
+    )
+    ok, msg = res[0], res[1]
+    if not ok:
+        return jsonify({'success': False, 'error': msg}), 400
+
+    # Notify seller
+    try:
+        conn = get_db()
+        vrow = conn.execute("SELECT farmer_id, farm_name FROM seller_verifications WHERE id = ?", (verification_id,)).fetchone()
+        conn.close()
+        if vrow:
+            if action == 'approve':
+                create_notification(
+                    vrow['farmer_id'],
+                    "✅ Seller Account Verified!",
+                    f"Congratulations! Your farm '{vrow['farm_name']}' is now Verified. Your Verified Seller badge is live!",
+                    "status_change",
+                    url_for('farmer_dashboard')
+                )
+            else:
+                create_notification(
+                    vrow['farmer_id'],
+                    "⚠️ Seller Verification Rejected",
+                    f"Your verification for '{vrow['farm_name']}' was rejected. Reason: {rejection_reason}",
+                    "alert",
+                    url_for('farmer_dashboard')
+                )
+    except Exception:
+        pass
+
+    log_activity(f"Admin {action.title()}d Verification #{verification_id}", msg)
+    return jsonify({'success': True, 'message': msg}), 200
+
+@app.route('/api/mobile/admin/users/<int:user_id>/toggle-active', methods=['POST'])
+def api_mobile_admin_toggle_user(user_id):
+    """Admin toggle active/suspended status for a Buyer or Farmer from React Native."""
+    if not g.user or g.user['role'] != 'admin':
+        return jsonify({'success': False, 'error': 'Administrator authentication required'}), 403
+
+    conn = get_db()
+    cursor = conn.cursor()
+    user_row = cursor.execute("SELECT id, name, role, is_active FROM users WHERE id = ?", (user_id,)).fetchone()
+    if not user_row or user_row['role'] == 'admin':
+        conn.close()
+        return jsonify({'success': False, 'error': 'User not found or cannot modify admin'}), 404
+
+    new_status = 0 if user_row['is_active'] == 1 else 1
+    cursor.execute("UPDATE users SET is_active = ? WHERE id = ?", (new_status, user_id))
+    conn.commit()
+    conn.close()
+    state_label = 'Activated' if new_status == 1 else 'Suspended'
+    log_activity(f"User {state_label} (Mobile Admin)", f"{user_row['name']} ({user_row['role']}) set to {state_label}")
+    return jsonify({'success': True, 'is_active': new_status, 'message': f"User {state_label}"}), 200
+
+@app.route('/api/mobile/admin/reviews/<int:review_id>', methods=['DELETE'])
+def api_mobile_admin_delete_review(review_id):
+    """Admin delete an inappropriate buyer review from React Native."""
+    if not g.user or g.user['role'] != 'admin':
+        return jsonify({'success': False, 'error': 'Administrator authentication required'}), 403
+
+    res = delete_buyer_review(review_id)
+    ok, msg = res[0], res[1]
+    if not ok:
+        return jsonify({'success': False, 'error': msg}), 400
+    log_activity(f"Deleted Review #{review_id} (Mobile Admin)", msg)
+    return jsonify({'success': True, 'message': msg}), 200
+
+@app.route('/api/mobile/admin/broadcast', methods=['POST'])
+def api_mobile_admin_broadcast():
+    """Admin Visual SMTP Email + In-App Notification Broadcast from React Native."""
+    if not g.user or g.user['role'] != 'admin':
+        return jsonify({'success': False, 'error': 'Administrator authentication required'}), 403
+
+    data = request.get_json(silent=True) or {}
+    audience = (data.get('target_audience') or 'both').strip().lower()
+    subject = (data.get('subject') or '').strip()
+    plain_message = (data.get('plain_message') or '').strip()
+    headline = (data.get('headline') or subject).strip()
+    email_theme = (data.get('email_theme') or 'auto').strip().lower()
+    single_email = (data.get('single_email') or '').strip()
+
+    if not subject or not plain_message:
+        return jsonify({'success': False, 'error': 'Subject and message are required'}), 400
+    if audience == 'single' and ('@' not in single_email):
+        return jsonify({'success': False, 'error': 'Valid single recipient email is required'}), 400
+
+    res = email_service.send_broadcast_communication(
+        target_audience=audience,
+        subject=subject,
+        html_content='',
+        single_email=single_email,
+        base_url=_mobile_base_url(),
+        plain_message=plain_message,
+        email_theme=email_theme,
+        headline=headline
+    )
+    ok, msg, sent_count, fail_count = res[0], res[1], res[2], res[3]
+    return jsonify({
+        'success': ok,
+        'message': msg,
+        'sent_count': sent_count,
+        'fail_count': fail_count
+    }), 200 if ok else 400
 
 # ==========================================
 # Error Handlers

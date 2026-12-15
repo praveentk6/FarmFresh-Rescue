@@ -48,6 +48,25 @@ export function AuthProvider({ children }) {
     return data.user;
   }
 
+  async function loginAdmin(email, password, adminSecretCode) {
+    const data = await apiRequest('/api/auth/login/admin', {
+      method: 'POST',
+      body: {
+        email: email.trim().toLowerCase(),
+        password,
+        admin_secret_code: adminSecretCode.trim(),
+        remember_me: true,
+      },
+    });
+    if (!data.success || !data.token || !data.user) {
+      throw new Error(data.error || 'Admin authentication failed');
+    }
+    await setAuthToken(data.token);
+    setUser(data.user);
+    await AsyncStorage.setItem(USER_STORAGE_KEY, JSON.stringify(data.user));
+    return data.user;
+  }
+
   async function register(role, payload) {
     const endpoint = role === 'farmer' ? '/api/auth/register/farmer' : '/api/auth/register/buyer';
     const data = await apiRequest(endpoint, {
@@ -77,7 +96,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, setUser }}>
+    <AuthContext.Provider value={{ user, loading, login, loginAdmin, register, logout, setUser }}>
       {children}
     </AuthContext.Provider>
   );

@@ -128,6 +128,13 @@ export default function LoginScreen({ navigation }) {
               </Text>
             </TouchableOpacity>
           </View>
+
+          <TouchableOpacity
+            style={styles.adminAccessLink}
+            onPress={() => navigation.navigate('AdminLogin')}
+          >
+            <Text style={styles.adminAccessText}>🔒 Administrator Portal (Secret Code Required)</Text>
+          </TouchableOpacity>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -177,4 +184,6 @@ const styles = StyleSheet.create({
   submitText: { color: '#fff', fontSize: 15, fontWeight: '800' },
   switchLink: { marginTop: 18, alignItems: 'center' },
   switchText: { fontSize: 13, color: COLORS.textSecondary },
+  adminAccessLink: { marginTop: 22, alignItems: 'center', paddingVertical: 8 },
+  adminAccessText: { fontSize: 12, fontWeight: '700', color: '#64748b' },
 });

@@ -8,12 +8,16 @@ import { COLORS } from '../theme/theme';
 
 import LoginScreen from '../screens/LoginScreen';
 import RegisterScreen from '../screens/RegisterScreen';
+import AdminLoginScreen from '../screens/AdminLoginScreen';
 import HomeScreen from '../screens/HomeScreen';
 import MarketScreen from '../screens/MarketScreen';
 import ProductDetailScreen from '../screens/ProductDetailScreen';
 import CheckoutScreen from '../screens/CheckoutScreen';
 import BuyerDashboardScreen from '../screens/BuyerDashboardScreen';
 import SellerDashboardScreen from '../screens/SellerDashboardScreen';
+import AdminDashboardScreen from '../screens/AdminDashboardScreen';
+import WasteAnalyticsScreen from '../screens/WasteAnalyticsScreen';
+import FindBuyersScreen from '../screens/FindBuyersScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 
 const Stack = createNativeStackNavigator();
@@ -21,41 +25,83 @@ const Tab = createBottomTabNavigator();
 
 function MainTabs() {
   const { user } = useAuth();
-  const isFarmer = user?.role === 'farmer';
+  const role = user?.role || 'buyer';
+  const isAdmin = role === 'admin';
+  const isFarmer = role === 'farmer';
 
   return (
     <Tab.Navigator
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: COLORS.primary,
+        tabBarActiveTintColor: isAdmin ? '#0f172a' : isFarmer ? COLORS.primary : COLORS.buyerBlue,
         tabBarInactiveTintColor: '#64748b',
-        tabBarStyle: { height: 62, paddingBottom: 8, paddingTop: 6, borderTopColor: COLORS.border },
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '700' },
+        tabBarStyle: { height: 64, paddingBottom: 8, paddingTop: 6, borderTopColor: COLORS.border },
+        tabBarLabelStyle: { fontSize: 10, fontWeight: '800' },
       }}
     >
-      <Tab.Screen
-        name="HomeTab"
-        component={HomeScreen}
-        options={{ tabBarLabel: 'Home', tabBarIcon: () => <Text style={{ fontSize: 18 }}>🌾</Text> }}
-      />
-      <Tab.Screen
-        name="MarketTab"
-        component={MarketScreen}
-        options={{ tabBarLabel: 'Rescue Market', tabBarIcon: () => <Text style={{ fontSize: 18 }}>🛒</Text> }}
-      />
-      <Tab.Screen
-        name="DashboardTab"
-        component={isFarmer ? SellerDashboardScreen : BuyerDashboardScreen}
-        options={{
-          tabBarLabel: isFarmer ? 'Seller Hub' : 'My Orders',
-          tabBarIcon: () => <Text style={{ fontSize: 18 }}>{isFarmer ? '👨‍🌾' : '📦'}</Text>,
-        }}
-      />
-      <Tab.Screen
-        name="ProfileTab"
-        component={ProfileScreen}
-        options={{ tabBarLabel: 'Profile', tabBarIcon: () => <Text style={{ fontSize: 18 }}>👤</Text> }}
-      />
+      {isAdmin ? (
+        <>
+          <Tab.Screen
+            name="AdminHubTab"
+            component={AdminDashboardScreen}
+            options={{ tabBarLabel: 'Admin Hub', tabBarIcon: () => <Text style={{ fontSize: 18 }}>🛡️</Text> }}
+          />
+          <Tab.Screen
+            name="MarketTab"
+            component={MarketScreen}
+            options={{ tabBarLabel: 'Market', tabBarIcon: () => <Text style={{ fontSize: 18 }}>🛒</Text> }}
+          />
+          <Tab.Screen
+            name="AnalyticsTab"
+            component={WasteAnalyticsScreen}
+            options={{ tabBarLabel: 'Analytics', tabBarIcon: () => <Text style={{ fontSize: 18 }}>📊</Text> }}
+          />
+          <Tab.Screen
+            name="FindBuyersTab"
+            component={FindBuyersScreen}
+            options={{ tabBarLabel: 'Buyers', tabBarIcon: () => <Text style={{ fontSize: 18 }}>🤝</Text> }}
+          />
+          <Tab.Screen
+            name="ProfileTab"
+            component={ProfileScreen}
+            options={{ tabBarLabel: 'Profile', tabBarIcon: () => <Text style={{ fontSize: 18 }}>👤</Text> }}
+          />
+        </>
+      ) : (
+        <>
+          <Tab.Screen
+            name="HomeTab"
+            component={HomeScreen}
+            options={{ tabBarLabel: 'Home', tabBarIcon: () => <Text style={{ fontSize: 18 }}>🌾</Text> }}
+          />
+          <Tab.Screen
+            name="MarketTab"
+            component={MarketScreen}
+            options={{ tabBarLabel: 'Market', tabBarIcon: () => <Text style={{ fontSize: 18 }}>🛒</Text> }}
+          />
+          <Tab.Screen
+            name="DashboardTab"
+            component={isFarmer ? SellerDashboardScreen : BuyerDashboardScreen}
+            options={{
+              tabBarLabel: isFarmer ? 'Seller Hub' : 'Buyer Hub',
+              tabBarIcon: () => <Text style={{ fontSize: 18 }}>{isFarmer ? '👨‍🌾' : '📦'}</Text>,
+            }}
+          />
+          <Tab.Screen
+            name={isFarmer ? 'FindBuyersTab' : 'AnalyticsTab'}
+            component={isFarmer ? FindBuyersScreen : WasteAnalyticsScreen}
+            options={{
+              tabBarLabel: isFarmer ? 'Find Buyers' : 'Analytics',
+              tabBarIcon: () => <Text style={{ fontSize: 18 }}>{isFarmer ? '🤝' : '📊'}</Text>,
+            }}
+          />
+          <Tab.Screen
+            name="ProfileTab"
+            component={ProfileScreen}
+            options={{ tabBarLabel: 'Profile', tabBarIcon: () => <Text style={{ fontSize: 18 }}>👤</Text> }}
+          />
+        </>
+      )}
     </Tab.Navigator>
   );
 }
@@ -85,12 +131,15 @@ export default function AppNavigator() {
           <>
             <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />
             <Stack.Screen name="Register" component={RegisterScreen} options={{ headerShown: false }} />
+            <Stack.Screen name="AdminLogin" component={AdminLoginScreen} options={{ headerShown: false }} />
           </>
         ) : (
           <>
             <Stack.Screen name="MainTabs" component={MainTabs} options={{ headerShown: false }} />
             <Stack.Screen name="ProductDetail" component={ProductDetailScreen} options={{ title: 'Produce Details' }} />
             <Stack.Screen name="Checkout" component={CheckoutScreen} options={{ title: 'Secure Checkout' }} />
+            <Stack.Screen name="WasteAnalytics" component={WasteAnalyticsScreen} options={{ title: 'Waste Analytics' }} />
+            <Stack.Screen name="FindBuyers" component={FindBuyersScreen} options={{ title: 'Find Nearby Buyers' }} />
           </>
         )}
       </Stack.Navigator>

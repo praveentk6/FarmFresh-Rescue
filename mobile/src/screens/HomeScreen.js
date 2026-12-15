@@ -60,7 +60,7 @@ export default function HomeScreen({ navigation }) {
             </View>
             <View style={styles.rolePill}>
               <Text style={styles.rolePillText}>
-                {user?.role === 'farmer' ? '👨‍🌾 Seller' : '🛒 Buyer'}
+                {user?.role === 'admin' ? '🛡️ Admin' : user?.role === 'farmer' ? '👨‍🌾 Seller' : '🛒 Buyer'}
               </Text>
             </View>
           </View>
@@ -98,6 +98,38 @@ export default function HomeScreen({ navigation }) {
             <Text style={styles.kpiLabel}>Rescued</Text>
           </View>
         </View>
+
+        {/* Quick Navigation Strip matching Web Navbar */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: 16, gap: 8, marginBottom: 16 }}
+        >
+          <TouchableOpacity
+            style={styles.quickPill}
+            onPress={() => navigation.navigate('MarketTab', { initialUrgent: true })}
+          >
+            <Text style={styles.quickPillText}>⚡ Urgent Rescue</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.quickPill}
+            onPress={() => navigation.navigate('FindBuyers')}
+          >
+            <Text style={styles.quickPillText}>🤝 Find Buyers</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.quickPill}
+            onPress={() => navigation.navigate('WasteAnalytics')}
+          >
+            <Text style={styles.quickPillText}>📊 Waste Analytics</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.quickPill}
+            onPress={() => navigation.navigate('ProfileTab')}
+          >
+            <Text style={styles.quickPillText}>💰 Mandi Rates</Text>
+          </TouchableOpacity>
+        </ScrollView>
 
         {loading && (
           <View style={{ padding: 30, alignItems: 'center' }}>
@@ -217,6 +249,11 @@ const styles = StyleSheet.create({
   },
   kpiVal: { fontSize: 20, fontWeight: '900', color: COLORS.text },
   kpiLabel: { fontSize: 11, color: COLORS.textMuted, fontWeight: '700', marginTop: 2 },
+  quickPill: {
+    backgroundColor: '#fff', borderWidth: 1, borderColor: COLORS.border,
+    paddingHorizontal: 13, paddingVertical: 8, borderRadius: 999,
+  },
+  quickPillText: { fontSize: 12, fontWeight: '800', color: COLORS.primaryDeep },
   section: { paddingHorizontal: 16, marginBottom: 20 },
   sectionHeader: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 12,

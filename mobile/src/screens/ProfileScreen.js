@@ -37,7 +37,11 @@ export default function ProfileScreen() {
           <Text style={styles.email}>{user?.email}</Text>
           <View style={styles.rolePill}>
             <Text style={styles.roleText}>
-              {user?.role === 'farmer' ? '👨‍🌾 Registered Farmer / Seller' : '🛒 Registered Buyer'}
+              {user?.role === 'admin'
+                ? '🛡️ Platform Administrator'
+                : user?.role === 'farmer'
+                  ? '👨‍🌾 Registered Farmer / Seller'
+                  : '🛒 Registered Buyer'}
             </Text>
           </View>
         </View>

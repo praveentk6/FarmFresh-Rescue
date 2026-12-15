@@ -10,7 +10,7 @@ import { COLORS, SHADOW } from '../theme/theme';
 
 export default function BuyerDashboardScreen() {
   const [data, setData] = useState(null);
-  const [tab, setTab] = useState('orders'); // orders | meetings | notifications
+  const [tab, setTab] = useState('orders'); // orders | meetings | reviews | notifications
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -20,9 +20,13 @@ export default function BuyerDashboardScreen() {
   const [newTime, setNewTime] = useState('10:00 AM');
   const [reason, setReason] = useState('');
 
-  // Review Modal (Strictly for Delivered / Completed Orders)
+  // Write / Edit Review Modal
   const [reviewOrder, setReviewOrder] = useState(null);
+  const [editingReview, setEditingReview] = useState(null);
   const [rating, setRating] = useState(5);
+  const [qualityRating, setQualityRating] = useState(5);
+  const [commRating, setCommRating] = useState(5);
+  const [deliveryRating, setDeliveryRating] = useState(5);
   const [revTitle, setRevTitle] = useState('');
   const [revComment, setRevComment] = useState('');
 
@@ -80,29 +84,67 @@ export default function BuyerDashboardScreen() {
     }
   }
 
+  function openNewReview(order) {
+    setEditingReview(null);
+    setReviewOrder(order);
+    setRating(5);
+    setQualityRating(5);
+    setCommRating(5);
+    setDeliveryRating(5);
+    setRevTitle('');
+    setRevComment('');
+  }
+
+  function openEditReview(rev) {
+    setReviewOrder(null);
+    setEditingReview(rev);
+    setRating(Number(rev.rating || 5));
+    setQualityRating(Number(rev.quality_rating || rev.rating || 5));
+    setCommRating(Number(rev.communication_rating || rev.rating || 5));
+    setDeliveryRating(Number(rev.delivery_rating || rev.rating || 5));
+    setRevTitle(rev.review_title || '');
+    setRevComment(rev.comment || '');
+  }
+
   async function submitOrderReview() {
     if (!revComment.trim()) {
       Alert.alert('Feedback Required', 'Please share your experience with the produce and seller.');
       return;
     }
     try {
-      await apiRequest('/api/reviews/submit', {
-        method: 'POST',
-        body: {
-          order_id: reviewOrder.id,
-          farmer_id: reviewOrder.farmer_id,
-          rating,
-          review_title: revTitle.trim() || `${rating}★ Delivered Produce`,
-          comment: revComment.trim(),
-          quality_rating: rating,
-          communication_rating: rating,
-          delivery_rating: rating,
-        },
-      });
-      setReviewOrder(null);
+      if (editingReview) {
+        await apiRequest(`/api/reviews/${editingReview.id}/edit`, {
+          method: 'POST',
+          body: {
+            rating,
+            review_title: revTitle.trim() || `${rating}★ Updated Review`,
+            comment: revComment.trim(),
+            quality_rating: qualityRating,
+            communication_rating: commRating,
+            delivery_rating: deliveryRating,
+          },
+        });
+        setEditingReview(null);
+        Alert.alert('⭐ Review Updated!', 'Your updated review has been saved.');
+      } else {
+        await apiRequest('/api/reviews/submit', {
+          method: 'POST',
+          body: {
+            order_id: reviewOrder.id,
+            farmer_id: reviewOrder.farmer_id,
+            rating,
+            review_title: revTitle.trim() || `${rating}★ Delivered Produce`,
+            comment: revComment.trim(),
+            quality_rating: qualityRating,
+            communication_rating: commRating,
+            delivery_rating: deliveryRating,
+          },
+        });
+        setReviewOrder(null);
+        Alert.alert('⭐ Review Submitted!', 'Thank you for rating the seller.');
+      }
       setRevTitle('');
       setRevComment('');
-      Alert.alert('⭐ Review Submitted!', 'Thank you for rating the seller.');
       loadDashboard();
     } catch (e) {
       Alert.alert('Review Error', e.message);
@@ -112,7 +154,21 @@ export default function BuyerDashboardScreen() {
   const stats = data?.stats || {};
   const orders = data?.orders || [];
   const meetings = data?.meetings || [];
+  const reviews = data?.reviews || [];
   const notifications = data?.notifications || [];
+
+  const StarPicker = ({ label, value, onChange }) => (
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
+      <Text style={{ fontSize: 12, fontWeight: '700', color: COLORS.textSecondary }}>{label}</Text>
+      <View style={{ flexDirection: 'row', gap: 4 }}>
+        {[1, 2, 3, 4, 5].map((s) => (
+          <TouchableOpacity key={s} onPress={() => onChange(s)}>
+            <Text style={{ fontSize: 22, color: s <= value ? '#f59e0b' : '#cbd5e1' }}>★</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+    </View>
+  );
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -125,10 +181,11 @@ export default function BuyerDashboardScreen() {
           <View style={styles.kpi}><Text style={[styles.kpiVal, { color: COLORS.warning }]}>{stats.reviews_count ?? 0}</Text><Text style={styles.kpiLbl}>Reviews</Text></View>
         </View>
 
-        <View style={styles.tabs}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
           {[
             { key: 'orders', label: `📦 Orders (${orders.length})` },
             { key: 'meetings', label: `📅 Meetings (${meetings.length})` },
+            { key: 'reviews', label: `⭐ My Reviews (${reviews.length})` },
             { key: 'notifications', label: `🔔 Alerts (${notifications.length})` },
           ].map((t) => (
             <TouchableOpacity
@@ -139,7 +196,7 @@ export default function BuyerDashboardScreen() {
               <Text style={[styles.tabText, tab === t.key && { color: '#fff' }]}>{t.label}</Text>
             </TouchableOpacity>
           ))}
-        </View>
+        </ScrollView>
       </View>
 
       {loading ? (
@@ -163,10 +220,7 @@ export default function BuyerDashboardScreen() {
                 <Text style={styles.meta}>Farmer: {o.farmer_name} ({o.district})</Text>
 
                 {(o.status === 'Delivered' || o.status === 'Completed') && (
-                  <TouchableOpacity
-                    style={styles.reviewBtn}
-                    onPress={() => { setReviewOrder(o); setRating(5); }}
-                  >
+                  <TouchableOpacity style={styles.reviewBtn} onPress={() => openNewReview(o)}>
                     <Text style={styles.reviewBtnText}>⭐ Write a Review</Text>
                   </TouchableOpacity>
                 )}
@@ -210,6 +264,34 @@ export default function BuyerDashboardScreen() {
             ))
           )}
 
+          {tab === 'reviews' && (
+            reviews.length === 0 ? <Text style={styles.empty}>You haven't submitted any reviews yet. Delivered orders can be rated from the Orders tab.</Text> :
+            reviews.map((rev) => (
+              <View key={rev.id} style={[styles.card, SHADOW]}>
+                <View style={styles.rowBetween}>
+                  <Text style={styles.cardTitle}>{rev.product_name || 'Produce'} — {rev.farmer_name}</Text>
+                  <Text style={{ color: COLORS.warning, fontWeight: '900' }}>{'★'.repeat(Number(rev.rating || 5))}</Text>
+                </View>
+                <Text style={[styles.meta, { fontSize: 11, color: COLORS.textMuted }]}>
+                  {String(rev.created_at || '').slice(0, 10)} &bull; ✓ Verified Purchase
+                </Text>
+                {!!rev.review_title && <Text style={{ fontWeight: '700', marginTop: 4, color: COLORS.text }}>{rev.review_title}</Text>}
+                <Text style={styles.meta}>{rev.comment}</Text>
+                {!!rev.seller_response && (
+                  <View style={styles.replyBox}>
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: COLORS.primaryDeep }}>Seller Reply:</Text>
+                    <Text style={{ fontSize: 12, color: COLORS.textSecondary }}>{rev.seller_response}</Text>
+                  </View>
+                )}
+                <View style={styles.actionRow}>
+                  <TouchableOpacity style={styles.btnBlue} onPress={() => openEditReview(rev)}>
+                    <Text style={styles.btnText}>✏️ Edit Review</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ))
+          )}
+
           {tab === 'notifications' && (
             notifications.length === 0 ? <Text style={styles.empty}>No notifications yet.</Text> :
             notifications.map((n) => (
@@ -231,7 +313,7 @@ export default function BuyerDashboardScreen() {
             <TextInput style={styles.input} placeholder="New Date (YYYY-MM-DD)" value={newDate} onChangeText={setNewDate} />
             <TextInput style={styles.input} placeholder="New Time (e.g. 11:30 AM)" value={newTime} onChangeText={setNewTime} />
             <TextInput style={[styles.input, { height: 70 }]} multiline placeholder="Reason for rescheduling *" value={reason} onChangeText={setReason} />
-            <View style={{ flexDirection: 'row', gap: 10 }}>
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
               <TouchableOpacity style={[styles.btnBlue, { flex: 1, paddingVertical: 12 }]} onPress={submitReschedule}>
                 <Text style={styles.btnText}>Submit Request</Text>
               </TouchableOpacity>
@@ -243,26 +325,31 @@ export default function BuyerDashboardScreen() {
         </View>
       </Modal>
 
-      {/* Write a Review Modal */}
-      <Modal visible={Boolean(reviewOrder)} transparent animationType="slide">
+      {/* Write / Edit Review Modal with Sub-Ratings */}
+      <Modal visible={Boolean(reviewOrder || editingReview)} transparent animationType="slide">
         <View style={styles.modalBg}>
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>⭐ Rate Delivered Order</Text>
-            <Text style={styles.meta}>{reviewOrder?.crop_name} • {reviewOrder?.farmer_name}</Text>
-            <View style={{ flexDirection: 'row', gap: 8, marginVertical: 12, justifyContent: 'center' }}>
-              {[1, 2, 3, 4, 5].map((star) => (
-                <TouchableOpacity key={star} onPress={() => setRating(star)}>
-                  <Text style={{ fontSize: 30, color: star <= rating ? '#f59e0b' : '#cbd5e1' }}>★</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
+            <Text style={styles.modalTitle}>
+              {editingReview ? '✏️ Edit Your Review' : '⭐ Rate Delivered Order'}
+            </Text>
+            <Text style={styles.meta}>
+              {editingReview
+                ? `${editingReview.product_name || 'Produce'} • ${editingReview.farmer_name}`
+                : `${reviewOrder?.crop_name} • ${reviewOrder?.farmer_name}`}
+            </Text>
+
+            <StarPicker label="Overall Rating" value={rating} onChange={setRating} />
+            <StarPicker label="Produce Quality" value={qualityRating} onChange={setQualityRating} />
+            <StarPicker label="Seller Communication" value={commRating} onChange={setCommRating} />
+            <StarPicker label="Delivery Experience" value={deliveryRating} onChange={setDeliveryRating} />
+
             <TextInput style={styles.input} placeholder="Review Title" value={revTitle} onChangeText={setRevTitle} />
-            <TextInput style={[styles.input, { height: 80 }]} multiline placeholder="Share your feedback *" value={revComment} onChangeText={setRevComment} />
-            <View style={{ flexDirection: 'row', gap: 10 }}>
+            <TextInput style={[styles.input, { height: 80, textAlignVertical: 'top' }]} multiline placeholder="Share your feedback *" value={revComment} onChangeText={setRevComment} />
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
               <TouchableOpacity style={[styles.reviewBtn, { flex: 1, marginTop: 0 }]} onPress={submitOrderReview}>
-                <Text style={styles.reviewBtnText}>Submit Review ⭐</Text>
+                <Text style={styles.reviewBtnText}>{editingReview ? 'Save Changes ⭐' : 'Submit Review ⭐'}</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.btnRed, { paddingVertical: 12 }]} onPress={() => setReviewOrder(null)}>
+              <TouchableOpacity style={[styles.btnRed, { paddingVertical: 12 }]} onPress={() => { setReviewOrder(null); setEditingReview(null); }}>
                 <Text style={styles.btnText}>Close</Text>
               </TouchableOpacity>
             </View>
@@ -281,10 +368,9 @@ const styles = StyleSheet.create({
   kpi: { flex: 1, backgroundColor: '#f8fafc', borderRadius: 10, padding: 8, alignItems: 'center', borderWidth: 1, borderColor: COLORS.border },
   kpiVal: { fontSize: 17, fontWeight: '900', color: COLORS.text },
   kpiLbl: { fontSize: 10, fontWeight: '700', color: COLORS.textMuted },
-  tabs: { flexDirection: 'row', gap: 6 },
-  tabBtn: { flex: 1, paddingVertical: 8, borderRadius: 10, backgroundColor: '#f1f5f9', alignItems: 'center' },
+  tabBtn: { paddingHorizontal: 13, paddingVertical: 8, borderRadius: 10, backgroundColor: '#f1f5f9', alignItems: 'center' },
   tabBtnActive: { backgroundColor: COLORS.buyerBlue },
-  tabText: { fontSize: 11, fontWeight: '800', color: COLORS.textSecondary },
+  tabText: { fontSize: 12, fontWeight: '800', color: COLORS.textSecondary },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   card: { backgroundColor: '#fff', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: COLORS.border, marginBottom: 12 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
@@ -298,6 +384,10 @@ const styles = StyleSheet.create({
   btnText: { color: '#fff', fontSize: 12, fontWeight: '800' },
   reviewBtn: { backgroundColor: '#f59e0b', paddingVertical: 10, borderRadius: 10, alignItems: 'center', marginTop: 10 },
   reviewBtnText: { color: '#fff', fontWeight: '900', fontSize: 13 },
+  replyBox: {
+    marginTop: 8, backgroundColor: COLORS.primarySoft, padding: 10,
+    borderRadius: 10, borderWidth: 1, borderColor: COLORS.primaryBorder,
+  },
   modalBg: { flex: 1, backgroundColor: 'rgba(15,23,42,0.7)', justifyContent: 'center', padding: 18 },
   modalCard: { backgroundColor: '#fff', borderRadius: 16, padding: 18 },
   modalTitle: { fontSize: 17, fontWeight: '900', color: COLORS.text, marginBottom: 6 },
