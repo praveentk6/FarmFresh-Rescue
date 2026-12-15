@@ -18,6 +18,9 @@ import SellerDashboardScreen from '../screens/SellerDashboardScreen';
 import AdminDashboardScreen from '../screens/AdminDashboardScreen';
 import WasteAnalyticsScreen from '../screens/WasteAnalyticsScreen';
 import FindBuyersScreen from '../screens/FindBuyersScreen';
+import MandiRatesScreen from '../screens/MandiRatesScreen';
+import DemandTrendsScreen from '../screens/DemandTrendsScreen';
+import MeetAndSellScreen from '../screens/MeetAndSellScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 
 const Stack = createNativeStackNavigator();
@@ -48,8 +51,11 @@ function MainTabs() {
           />
           <Tab.Screen
             name="MarketTab"
-            component={MarketScreen}
-            options={{ tabBarLabel: 'Market', tabBarIcon: () => <Text style={{ fontSize: 18 }}>🛒</Text> }}
+            component={isFarmer ? MeetAndSellScreen : MarketScreen}
+            options={{
+              tabBarLabel: isFarmer ? 'Meet & Sell' : 'Market',
+              tabBarIcon: () => <Text style={{ fontSize: 18 }}>{isFarmer ? '🤝' : '🛒'}</Text>,
+            }}
           />
           <Tab.Screen
             name="AnalyticsTab"
@@ -76,8 +82,11 @@ function MainTabs() {
           />
           <Tab.Screen
             name="MarketTab"
-            component={MarketScreen}
-            options={{ tabBarLabel: 'Market', tabBarIcon: () => <Text style={{ fontSize: 18 }}>🛒</Text> }}
+            component={isFarmer ? MeetAndSellScreen : MarketScreen}
+            options={{
+              tabBarLabel: isFarmer ? 'Meet & Sell' : 'Market',
+              tabBarIcon: () => <Text style={{ fontSize: 18 }}>{isFarmer ? '🤝' : '🛒'}</Text>,
+            }}
           />
           <Tab.Screen
             name="DashboardTab"
@@ -140,6 +149,9 @@ export default function AppNavigator() {
             <Stack.Screen name="Checkout" component={CheckoutScreen} options={{ title: 'Secure Checkout' }} />
             <Stack.Screen name="WasteAnalytics" component={WasteAnalyticsScreen} options={{ title: 'Waste Analytics' }} />
             <Stack.Screen name="FindBuyers" component={FindBuyersScreen} options={{ title: 'Find Nearby Buyers' }} />
+            <Stack.Screen name="MandiRates" component={MandiRatesScreen} options={{ title: 'Tamil Nadu Mandi Rates' }} />
+            <Stack.Screen name="DemandTrends" component={DemandTrendsScreen} options={{ title: 'AI Demand Trends' }} />
+            <Stack.Screen name="MeetAndSell" component={MeetAndSellScreen} options={{ title: 'Meet & Sell Hub' }} />
           </>
         )}
       </Stack.Navigator>

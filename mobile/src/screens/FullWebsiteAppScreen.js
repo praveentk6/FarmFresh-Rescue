@@ -255,7 +255,29 @@ export default function FullWebsiteAppScreen({ onSwitchToNative }) {
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.sectionLbl}>QUICK JUMP (ALL ROLES)</Text>
+            <Text style={styles.sectionLbl}>👨‍🌾 SELLER / FARMER TOOLS</Text>
+            <View style={styles.quickGrid}>
+              <TouchableOpacity style={[styles.qBtn, { borderColor: COLORS.primaryBorder, backgroundColor: COLORS.primarySoft }]} onPress={() => navigatePath('/listing/add')}>
+                <Text style={[styles.qText, { color: COLORS.primaryDeep }]}>➕ + List Produce</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.qBtn} onPress={() => navigatePath('/dashboard/farmer')}>
+                <Text style={styles.qText}>📦 Orders / Enquiries</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.qBtn} onPress={() => navigatePath('/nearby-buyers')}>
+                <Text style={styles.qText}>👥 Find Buyers</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.qBtn} onPress={() => navigatePath('/market-prices')}>
+                <Text style={styles.qText}>💹 Mandi Rates</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.qBtn} onPress={() => navigatePath('/demand-prediction')}>
+                <Text style={styles.qText}>📈 Demand Trends</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.qBtn, { borderColor: COLORS.primaryBorder, backgroundColor: COLORS.primarySoft }]} onPress={() => navigatePath('/meetings')}>
+                <Text style={[styles.qText, { color: COLORS.primaryDeep }]}>🤝 Meet &amp; Sell</Text>
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.sectionLbl}>MARKETPLACE &amp; ADMIN</Text>
             <View style={styles.quickGrid}>
               <TouchableOpacity style={styles.qBtn} onPress={() => navigatePath('/')}>
                 <Text style={styles.qText}>🏠 Home</Text>
@@ -263,20 +285,8 @@ export default function FullWebsiteAppScreen({ onSwitchToNative }) {
               <TouchableOpacity style={styles.qBtn} onPress={() => navigatePath('/listings?urgency=urgent_only')}>
                 <Text style={styles.qText}>⚡ Urgent Rescue</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.qBtn} onPress={() => navigatePath('/listings')}>
-                <Text style={styles.qText}>🛒 All Produce</Text>
-              </TouchableOpacity>
               <TouchableOpacity style={styles.qBtn} onPress={() => navigatePath('/analytics')}>
                 <Text style={styles.qText}>📊 Analytics</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.qBtn} onPress={() => navigatePath('/market-prices')}>
-                <Text style={styles.qText}>💰 Mandi Rates</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.qBtn} onPress={() => navigatePath('/live-map')}>
-                <Text style={styles.qText}>🗺️ Live Map</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.qBtn} onPress={() => navigatePath('/ai-assistant')}>
-                <Text style={styles.qText}>🤖 AI Assistant</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.qBtn} onPress={() => navigatePath('/admin/login')}>
                 <Text style={styles.qText}>🛡️ Admin Login</Text>

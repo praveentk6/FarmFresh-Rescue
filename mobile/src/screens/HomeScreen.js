@@ -125,10 +125,24 @@ export default function HomeScreen({ navigation }) {
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.quickPill}
-            onPress={() => navigation.navigate('ProfileTab')}
+            onPress={() => navigation.navigate('MandiRates')}
           >
-            <Text style={styles.quickPillText}>💰 Mandi Rates</Text>
+            <Text style={styles.quickPillText}>💹 Mandi Rates</Text>
           </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.quickPill}
+            onPress={() => navigation.navigate('DemandTrends')}
+          >
+            <Text style={styles.quickPillText}>📈 Demand Trends</Text>
+          </TouchableOpacity>
+          {user?.role === 'farmer' && (
+            <TouchableOpacity
+              style={[styles.quickPill, { backgroundColor: COLORS.primarySoft, borderColor: COLORS.primary }]}
+              onPress={() => navigation.navigate('MeetAndSell')}
+            >
+              <Text style={styles.quickPillText}>🤝 Meet &amp; Sell</Text>
+            </TouchableOpacity>
+          )}
         </ScrollView>
 
         {loading && (

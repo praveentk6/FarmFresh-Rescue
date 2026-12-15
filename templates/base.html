@@ -771,31 +771,48 @@
     }
   </style>
   <nav class="ffr-mobile-tabbar" aria-label="Mobile App Navigation">
-    <a href="{{ url_for('marketplace_home') }}" class="ffr-mobile-tab {% if request.endpoint in ['marketplace_home', 'index'] %}active{% endif %}">
-      <span class="ico">🌾</span><span>Home</span>
-    </a>
-    <a href="{{ url_for('browse_listings', urgency='urgent_only') }}" class="ffr-mobile-tab {% if request.args.get('urgency') == 'urgent_only' %}active{% endif %}">
-      <span class="ico">⚡</span><span>Rescue</span>
-    </a>
-    <a href="{{ url_for('browse_listings') }}" class="ffr-mobile-tab {% if request.endpoint == 'browse_listings' and request.args.get('urgency') != 'urgent_only' %}active{% endif %}">
-      <span class="ico">🛒</span><span>Market</span>
-    </a>
-    {% if current_user['role'] == 'admin' %}
-      <a href="{{ url_for('admin_dashboard') }}" class="ffr-mobile-tab {% if request.endpoint == 'admin_dashboard' %}active{% endif %}">
-        <span class="ico">🛡️</span><span>Admin</span>
+    {% if current_user['role'] == 'farmer' %}
+      <a href="{{ url_for('add_listing') }}" class="ffr-mobile-tab {% if request.endpoint == 'add_listing' %}active{% endif %}">
+        <span class="ico">➕</span><span>List</span>
       </a>
-    {% elif current_user['role'] == 'farmer' %}
       <a href="{{ url_for('farmer_dashboard') }}" class="ffr-mobile-tab {% if request.endpoint == 'farmer_dashboard' %}active{% endif %}">
-        <span class="ico">👨‍🌾</span><span>Seller</span>
-      </a>
-    {% else %}
-      <a href="{{ url_for('buyer_dashboard') }}" class="ffr-mobile-tab {% if request.endpoint == 'buyer_dashboard' %}active{% endif %}">
         <span class="ico">📦</span><span>Orders</span>
       </a>
+      <a href="{{ url_for('nearby_buyers') }}" class="ffr-mobile-tab {% if request.endpoint == 'nearby_buyers' %}active{% endif %}">
+        <span class="ico">👥</span><span>Buyers</span>
+      </a>
+      <a href="{{ url_for('live_market_prices') }}" class="ffr-mobile-tab {% if request.endpoint == 'live_market_prices' %}active{% endif %}">
+        <span class="ico">💹</span><span>Mandi</span>
+      </a>
+      <a href="{{ url_for('demand_prediction') }}" class="ffr-mobile-tab {% if request.endpoint == 'demand_prediction' %}active{% endif %}">
+        <span class="ico">📈</span><span>Trends</span>
+      </a>
+      <a href="{{ url_for('list_direct_meetings') }}" class="ffr-mobile-tab {% if request.endpoint == 'list_direct_meetings' %}active{% endif %}">
+        <span class="ico">🤝</span><span>Meet</span>
+      </a>
+    {% else %}
+      <a href="{{ url_for('marketplace_home') }}" class="ffr-mobile-tab {% if request.endpoint in ['marketplace_home', 'index'] %}active{% endif %}">
+        <span class="ico">🌾</span><span>Home</span>
+      </a>
+      <a href="{{ url_for('browse_listings', urgency='urgent_only') }}" class="ffr-mobile-tab {% if request.args.get('urgency') == 'urgent_only' %}active{% endif %}">
+        <span class="ico">⚡</span><span>Rescue</span>
+      </a>
+      <a href="{{ url_for('browse_listings') }}" class="ffr-mobile-tab {% if request.endpoint == 'browse_listings' and request.args.get('urgency') != 'urgent_only' %}active{% endif %}">
+        <span class="ico">🛒</span><span>Market</span>
+      </a>
+      {% if current_user['role'] == 'admin' %}
+        <a href="{{ url_for('admin_dashboard') }}" class="ffr-mobile-tab {% if request.endpoint == 'admin_dashboard' %}active{% endif %}">
+          <span class="ico">🛡️</span><span>Admin</span>
+        </a>
+      {% else %}
+        <a href="{{ url_for('buyer_dashboard') }}" class="ffr-mobile-tab {% if request.endpoint == 'buyer_dashboard' %}active{% endif %}">
+          <span class="ico">📦</span><span>Orders</span>
+        </a>
+      {% endif %}
+      <a href="{{ url_for('profile_view') }}" class="ffr-mobile-tab {% if request.endpoint == 'profile_view' %}active{% endif %}">
+        <span class="ico">👤</span><span>Profile</span>
+      </a>
     {% endif %}
-    <a href="{{ url_for('profile_view') }}" class="ffr-mobile-tab {% if request.endpoint == 'profile_view' %}active{% endif %}">
-      <span class="ico">👤</span><span>Profile</span>
-    </a>
   </nav>
   {% endif %}
 

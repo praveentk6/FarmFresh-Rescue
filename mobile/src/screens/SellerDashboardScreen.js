@@ -8,7 +8,7 @@ import { apiRequest } from '../config/api';
 import StatusBadge from '../components/StatusBadge';
 import { COLORS, SHADOW } from '../theme/theme';
 
-export default function SellerDashboardScreen() {
+export default function SellerDashboardScreen({ navigation }) {
   const [data, setData] = useState(null);
   const [tab, setTab] = useState('listings'); // listings | orders | meetings | verification | reviews
   const [loading, setLoading] = useState(true);
@@ -256,9 +256,34 @@ export default function SellerDashboardScreen() {
             </Text>
           </View>
           <TouchableOpacity style={styles.addBtn} onPress={openAddModal}>
-            <Text style={styles.addBtnText}>+ Sell Produce</Text>
+            <Text style={styles.addBtnText}>➕ + List Produce</Text>
           </TouchableOpacity>
         </View>
+
+        {/* Seller Navbar Feature Strip matching Web Header */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }} contentContainerStyle={{ gap: 6 }}>
+          <TouchableOpacity style={styles.sellerNavPill} onPress={openAddModal}>
+            <Text style={styles.sellerNavText}>➕ + List Produce</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.sellerNavPill} onPress={() => setTab('orders')}>
+            <Text style={styles.sellerNavText}>📦 My Orders / Enquiries</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.sellerNavPill} onPress={() => navigation?.navigate('FindBuyers')}>
+            <Text style={styles.sellerNavText}>👥 Find Buyers</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.sellerNavPill} onPress={() => navigation?.navigate('MandiRates')}>
+            <Text style={styles.sellerNavText}>💹 Mandi Rates</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.sellerNavPill} onPress={() => navigation?.navigate('DemandTrends')}>
+            <Text style={styles.sellerNavText}>📈 Demand Trends</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.sellerNavPill, { backgroundColor: COLORS.primarySoft, borderColor: COLORS.primary }]}
+            onPress={() => navigation?.navigate('MeetAndSell')}
+          >
+            <Text style={[styles.sellerNavText, { color: COLORS.primaryDeep }]}>🤝 Meet &amp; Sell</Text>
+          </TouchableOpacity>
+        </ScrollView>
 
         <View style={styles.kpiRow}>
           <View style={styles.kpi}><Text style={styles.kpiVal}>{stats.active_listings ?? 0}</Text><Text style={styles.kpiLbl}>Active</Text></View>
@@ -609,6 +634,11 @@ const styles = StyleSheet.create({
   title: { fontSize: 19, fontWeight: '900', color: COLORS.text },
   addBtn: { backgroundColor: COLORS.primary, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10 },
   addBtnText: { color: '#fff', fontWeight: '800', fontSize: 13 },
+  sellerNavPill: {
+    backgroundColor: '#f8fafc', borderWidth: 1, borderColor: COLORS.border,
+    paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999,
+  },
+  sellerNavText: { fontSize: 11, fontWeight: '800', color: COLORS.text },
   kpiRow: { flexDirection: 'row', gap: 8, marginVertical: 12 },
   kpi: { flex: 1, backgroundColor: '#f8fafc', borderRadius: 10, padding: 8, alignItems: 'center', borderWidth: 1, borderColor: COLORS.border },
   kpiVal: { fontSize: 16, fontWeight: '900', color: COLORS.text },
