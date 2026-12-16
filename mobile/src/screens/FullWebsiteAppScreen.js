@@ -243,6 +243,9 @@ export default function FullWebsiteAppScreen({ onSwitchToNative }) {
               <TouchableOpacity style={styles.qBtn} onPress={() => navigatePath('/find-sellers')}>
                 <Text style={styles.qText}>🤝 Meet Farmers</Text>
               </TouchableOpacity>
+              <TouchableOpacity style={[styles.qBtn, { borderColor: COLORS.buyerBorder, backgroundColor: COLORS.buyerSoft }]} onPress={() => navigatePath('/dashboard/buyer#rescheduleRequestsSection')}>
+                <Text style={[styles.qText, { color: '#0369a1' }]}>🔄 Reschedule</Text>
+              </TouchableOpacity>
               <TouchableOpacity style={styles.qBtn} onPress={() => navigatePath('/notifications')}>
                 <Text style={styles.qText}>🔔 Notifications</Text>
               </TouchableOpacity>

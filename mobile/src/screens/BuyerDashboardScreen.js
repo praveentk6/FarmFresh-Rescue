@@ -313,6 +313,30 @@ export default function BuyerDashboardScreen({ navigation }) {
             </Text>
           </TouchableOpacity>
         </View>
+
+        {/* Dedicated Meeting Reschedule Module Quick Bar */}
+        <TouchableOpacity
+          style={styles.rescheduleModuleBar}
+          onPress={() => navigation?.navigate('BuyerReschedule')}
+          activeOpacity={0.85}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+            <Text style={{ fontSize: 18 }}>🔄</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rescheduleModuleTitle}>
+                {lang === 'ta' ? 'சந்திப்பு மாற்றியமைப்பு' : 'Meeting Reschedule Module'}
+              </Text>
+              <Text style={styles.rescheduleModuleSub} numberOfLines={1}>
+                Reschedule farm visits, pick new date/time &amp; view status
+              </Text>
+            </View>
+          </View>
+          <View style={styles.rescheduleModulePill}>
+            <Text style={styles.rescheduleModulePillText}>
+              {reschedules.length > 0 ? `${reschedules.length} Req →` : 'Open →'}
+            </Text>
+          </View>
+        </TouchableOpacity>
         <View style={styles.kpiRow}>
           <View style={styles.kpi}><Text style={styles.kpiVal}>{stats.total_orders ?? 0}</Text><Text style={styles.kpiLbl}>Orders</Text></View>
           <View style={styles.kpi}><Text style={[styles.kpiVal, { color: COLORS.primary }]}>{stats.delivered_orders ?? 0}</Text><Text style={styles.kpiLbl}>Delivered</Text></View>
@@ -821,6 +845,27 @@ const styles = StyleSheet.create({
     minWidth: 18, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4,
   },
   tileBadgeText: { color: '#fff', fontSize: 9, fontWeight: '900' },
+  rescheduleModuleBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#eff6ff',
+    borderWidth: 1,
+    borderColor: '#93c5fd',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginBottom: 10,
+  },
+  rescheduleModuleTitle: { fontSize: 12.5, fontWeight: '900', color: '#0369a1' },
+  rescheduleModuleSub: { fontSize: 10.5, fontWeight: '600', color: '#334155', marginTop: 1 },
+  rescheduleModulePill: {
+    backgroundColor: COLORS.buyerBlue,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  rescheduleModulePillText: { color: '#fff', fontSize: 11, fontWeight: '800' },
   kpiRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
   kpi: { flex: 1, backgroundColor: '#f8fafc', borderRadius: 10, padding: 8, alignItems: 'center', borderWidth: 1, borderColor: COLORS.border },
   kpiVal: { fontSize: 17, fontWeight: '900', color: COLORS.text },

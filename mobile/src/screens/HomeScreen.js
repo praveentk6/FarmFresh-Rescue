@@ -148,6 +148,12 @@ export default function HomeScreen({ navigation }) {
               >
                 <Text style={styles.quickPillText}>🤝 Meet Farmers</Text>
               </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.quickPill, { backgroundColor: '#eff6ff', borderColor: '#93c5fd' }]}
+                onPress={() => navigation.navigate('BuyerReschedule')}
+              >
+                <Text style={[styles.quickPillText, { color: '#0369a1' }]}>🔄 Reschedule</Text>
+              </TouchableOpacity>
             </>
           )}
           <TouchableOpacity

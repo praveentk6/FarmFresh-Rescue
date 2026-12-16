@@ -78,6 +78,14 @@
         <span class="ffr-module-lbl">{{ 'Meet Farmers' if lang == 'en' else 'நேரடி சந்திப்பு' }}</span>
       </a>
     </div>
+
+    <a href="#rescheduleRequestsSection" onclick="var b=document.querySelector('[data-buyer-tab=&quot;reschedules&quot;]'); if(b){b.click(); return false;}" style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding:10px 14px;border-radius:12px;background:#eff6ff;border:1px solid #93c5fd;text-decoration:none;color:#0369a1;">
+      <span style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:13px;">
+        <span style="font-size:17px;">🔄</span>
+        <span>{{ 'Meeting Reschedule Module — Propose new date/time & track status' if lang == 'en' else 'சந்திப்பு மாற்றியமைப்பு தொகுதி' }}</span>
+      </span>
+      <span style="background:#0284c7;color:#fff;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:800;white-space:nowrap;">Open &rarr;</span>
+    </a>
   </section>
 
   
