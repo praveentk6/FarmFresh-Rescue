@@ -1,32 +1,23 @@
 import React, { useEffect, useState } from 'react';
 import {
-  View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet, Alert,
+  View, Text, ScrollView, TouchableOpacity, StyleSheet,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
-import {
-  apiRequest, getApiBaseUrl, setApiBaseUrl, RENDER_API_URL, LOCAL_ANDROID_EMULATOR_URL,
-} from '../config/api';
+import { apiRequest } from '../config/api';
 import { COLORS, SHADOW } from '../theme/theme';
 
 export default function ProfileScreen({ navigation }) {
   const { user, logout } = useAuth();
   const { lang, toggleLang, tr } = useLanguage();
-  const [serverUrl, setServerUrl] = useState(getApiBaseUrl());
   const [prices, setPrices] = useState([]);
 
   useEffect(() => {
     apiRequest('/api/mobile/market-prices')
       .then((res) => setPrices((res.prices || []).slice(0, 6)))
       .catch(() => {});
-  }, [serverUrl]);
-
-  async function handleSaveServer(url) {
-    const cleaned = await setApiBaseUrl(url);
-    setServerUrl(cleaned);
-    Alert.alert('Server Updated', `Connected to:\n${cleaned}`);
-  }
+  }, []);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -95,32 +86,6 @@ export default function ProfileScreen({ navigation }) {
             ))}
           </View>
         )}
-
-        {/* Backend Server Switcher */}
-        <View style={[styles.card, SHADOW]}>
-          <Text style={styles.cardTitle}>🔌 Backend API Server</Text>
-          <Text style={{ fontSize: 12, color: COLORS.textMuted, marginBottom: 10 }}>
-            Switch seamlessly between live Render production and your local Flask server.
-          </Text>
-          <TextInput
-            style={styles.input}
-            value={serverUrl}
-            onChangeText={setServerUrl}
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-          <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-            <TouchableOpacity style={styles.presetBtn} onPress={() => handleSaveServer(RENDER_API_URL)}>
-              <Text style={styles.presetText}>☁️ Render Live</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.presetBtn} onPress={() => handleSaveServer(LOCAL_ANDROID_EMULATOR_URL)}>
-              <Text style={styles.presetText}>💻 Local (10.0.2.2)</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.presetBtn, { backgroundColor: COLORS.primary }]} onPress={() => handleSaveServer(serverUrl)}>
-              <Text style={[styles.presetText, { color: '#fff' }]}>Save</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
 
         <TouchableOpacity style={styles.logoutBtn} onPress={logout}>
           <Text style={styles.logoutText}>🚪 Sign Out</Text>

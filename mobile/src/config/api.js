@@ -1,21 +1,15 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// Default live Render production backend; users can switch to local Flask in ProfileScreen
+// Production Render backend for FarmFresh Rescue mobile app
 export const RENDER_API_URL = 'https://farmfresh-rescue.onrender.com';
-export const LOCAL_ANDROID_EMULATOR_URL = 'http://10.0.2.2:5000';
 
-const STORAGE_API_KEY = 'farmfresh_api_base_url';
 const STORAGE_TOKEN_KEY = 'farmfresh_jwt_token';
 
-let cachedBaseUrl = RENDER_API_URL;
+const cachedBaseUrl = RENDER_API_URL;
 let cachedToken = null;
 
 export async function loadApiConfig() {
   try {
-    const savedUrl = await AsyncStorage.getItem(STORAGE_API_KEY);
-    if (savedUrl && savedUrl.startsWith('http')) {
-      cachedBaseUrl = savedUrl.replace(/\/+$/, '');
-    }
     const savedToken = await AsyncStorage.getItem(STORAGE_TOKEN_KEY);
     if (savedToken) {
       cachedToken = savedToken;
@@ -28,13 +22,6 @@ export async function loadApiConfig() {
 
 export function getApiBaseUrl() {
   return cachedBaseUrl;
-}
-
-export async function setApiBaseUrl(url) {
-  const cleaned = (url || RENDER_API_URL).trim().replace(/\/+$/, '');
-  cachedBaseUrl = cleaned;
-  await AsyncStorage.setItem(STORAGE_API_KEY, cleaned);
-  return cleaned;
 }
 
 export function getAuthToken() {

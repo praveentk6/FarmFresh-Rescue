@@ -1,14 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollView,
-  BackHandler, Linking, Modal, TextInput, Alert, Platform,
+  BackHandler, Linking, Modal, Alert, Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
-import {
-  getApiBaseUrl, loadApiConfig, setApiBaseUrl,
-  RENDER_API_URL, LOCAL_ANDROID_EMULATOR_URL,
-} from '../config/api';
+import { RENDER_API_URL } from '../config/api';
 import { COLORS } from '../theme/theme';
 
 const EXTERNAL_SCHEMES = [
@@ -18,28 +15,15 @@ const EXTERNAL_SCHEMES = [
 
 export default function FullWebsiteAppScreen({ onSwitchToNative }) {
   const webRef = useRef(null);
-  const [baseUrl, setBaseUrl] = useState(RENDER_API_URL);
+  const baseUrl = RENDER_API_URL;
   const [currentUrl, setCurrentUrl] = useState(RENDER_API_URL);
-  const [ready, setReady] = useState(false);
   const [canGoBack, setCanGoBack] = useState(false);
   const [progress, setProgress] = useState(0);
   const [initialLoaded, setInitialLoaded] = useState(false);
   const [loadError, setLoadError] = useState('');
 
-  // App Settings / Server Switcher Modal
+  // Quick App Menu Modal
   const [menuOpen, setMenuOpen] = useState(false);
-  const [customUrl, setCustomUrl] = useState(RENDER_API_URL);
-
-  useEffect(() => {
-    (async () => {
-      const cfg = await loadApiConfig();
-      const url = cfg?.baseUrl || RENDER_API_URL;
-      setBaseUrl(url);
-      setCurrentUrl(url);
-      setCustomUrl(url);
-      setReady(true);
-    })();
-  }, []);
 
   // Native Android Hardware Back Button -> navigates WebView history cleanly
   useEffect(() => {
@@ -68,16 +52,6 @@ export default function FullWebsiteAppScreen({ onSwitchToNative }) {
     },
     [baseUrl]
   );
-
-  async function applyServerUrl(newUrl) {
-    const saved = await setApiBaseUrl(newUrl);
-    setBaseUrl(saved);
-    setCustomUrl(saved);
-    setCurrentUrl(saved);
-    setLoadError('');
-    setInitialLoaded(false);
-    setMenuOpen(false);
-  }
 
   function handleShouldStart(request) {
     const url = request?.url || '';
@@ -128,7 +102,7 @@ export default function FullWebsiteAppScreen({ onSwitchToNative }) {
         >
           <Text style={styles.brandTitle} numberOfLines={1}>🌾 FarmFresh Rescue</Text>
           <Text style={styles.brandSub} numberOfLines={1}>
-            {baseUrl.includes('onrender.com') ? 'Live Cloud App' : 'Local Server'} &bull; Full Platform
+            Tamil Nadu Farm Marketplace &bull; Zero Waste
           </Text>
         </TouchableOpacity>
 
@@ -161,7 +135,7 @@ export default function FullWebsiteAppScreen({ onSwitchToNative }) {
 
       {/* Main Full-Website WebView */}
       <View style={styles.webWrap}>
-        {ready && !loadError ? (
+        {!loadError ? (
           <WebView
             ref={webRef}
             source={{ uri: currentUrl }}
@@ -208,9 +182,8 @@ export default function FullWebsiteAppScreen({ onSwitchToNative }) {
         ) : loadError ? (
           <View style={styles.errorWrap}>
             <Text style={{ fontSize: 46, marginBottom: 10 }}>🌾</Text>
-            <Text style={styles.errorTitle}>Unable to Reach Server</Text>
+            <Text style={styles.errorTitle}>Unable to Connect</Text>
             <Text style={styles.errorMsg}>{loadError}</Text>
-            <Text style={styles.errorHint}>Server: {baseUrl}</Text>
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>
               <TouchableOpacity
                 style={styles.primaryBtn}
@@ -220,12 +193,6 @@ export default function FullWebsiteAppScreen({ onSwitchToNative }) {
                 }}
               >
                 <Text style={styles.primaryBtnText}>↻ Retry Now</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.secondaryBtn}
-                onPress={() => setMenuOpen(true)}
-              >
-                <Text style={styles.secondaryBtnText}>⚙️ Switch Server</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -316,36 +283,6 @@ export default function FullWebsiteAppScreen({ onSwitchToNative }) {
               </TouchableOpacity>
             </View>
             </ScrollView>
-
-            <Text style={styles.sectionLbl}>BACKEND SERVER</Text>
-            <TextInput
-              style={styles.input}
-              value={customUrl}
-              onChangeText={setCustomUrl}
-              autoCapitalize="none"
-              autoCorrect={false}
-              placeholder="https://farmfresh-rescue.onrender.com"
-            />
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-              <TouchableOpacity
-                style={styles.presetBtn}
-                onPress={() => applyServerUrl(RENDER_API_URL)}
-              >
-                <Text style={styles.presetText}>☁️ Render Live</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.presetBtn}
-                onPress={() => applyServerUrl(LOCAL_ANDROID_EMULATOR_URL)}
-              >
-                <Text style={styles.presetText}>💻 Emulator</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.presetBtn, { backgroundColor: COLORS.primary }]}
-                onPress={() => applyServerUrl(customUrl)}
-              >
-                <Text style={[styles.presetText, { color: '#fff' }]}>Connect</Text>
-              </TouchableOpacity>
-            </View>
 
             {onSwitchToNative && (
               <TouchableOpacity
