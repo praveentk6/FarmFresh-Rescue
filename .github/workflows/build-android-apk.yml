@@ -1,0 +1,83 @@
+name: Build FarmFresh Rescue Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/build-android-apk.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build Standalone Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Mobile App Dependencies
+        working-directory: mobile
+        run: npm install --legacy-peer-deps
+
+      - name: Expo Prebuild Android Project
+        working-directory: mobile
+        env:
+          EXPO_NO_TELEMETRY: "1"
+        run: npx expo prebuild --platform android --non-interactive --clean
+
+      - name: Build Standalone Release APK
+        working-directory: mobile/android
+        env:
+          ORG_GRADLE_PROJECT_newArchEnabled: "true"
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Copy & Rename APK
+        run: |
+          cp mobile/android/app/build/outputs/apk/release/app-release.apk FarmFresh-Rescue.apk
+          ls -lh FarmFresh-Rescue.apk
+
+      - name: Upload APK Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FarmFresh-Rescue-APK
+          path: FarmFresh-Rescue.apk
+          retention-days: 30
+
+      - name: Publish Direct Download Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-apk
+          name: FarmFresh Rescue Android App (APK)
+          body: |
+            Standalone Android APK for **FarmFresh Rescue** connected directly to `https://farmfresh-rescue.onrender.com`.
+
+            ### How to Install on Android:
+            1. Tap **FarmFresh-Rescue.apk** below to download it to your phone.
+            2. Open the downloaded file and tap **Install** (allow "Install unknown apps" if prompted).
+            3. Open **FarmFresh Rescue** from your home screen — works 24/7 without Expo Go or a PC!
+          files: FarmFresh-Rescue.apk
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
