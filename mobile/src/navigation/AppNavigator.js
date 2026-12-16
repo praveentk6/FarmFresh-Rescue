@@ -175,7 +175,7 @@ export default function AppNavigator() {
             <Stack.Screen name="DemandTrends" component={DemandTrendsScreen} options={{ title: 'AI Demand Trends' }} />
             <Stack.Screen name="MeetAndSell" component={MeetAndSellScreen} options={{ title: 'Meet & Sell Hub' }} />
             <Stack.Screen name="PostRequirement" component={PostRequirementScreen} options={{ title: '+ Post Requirement' }} />
-            <Stack.Screen name="MeetFarmers" component={MeetFarmersScreen} options={{ title: 'Meet Farmers' }} />
+            <Stack.Screen name="MeetFarmers" component={MeetFarmersScreen} options={{ title: 'Direct Meeting (All Products)' }} />
             <Stack.Screen name="BuyerReschedule" component={BuyerRescheduleScreen} options={{ title: 'Reschedule Meetings' }} />
             <Stack.Screen name="RescueMarket" component={RescueMarketScreen} options={{ title: 'Rescue Market' }} />
             <Stack.Screen name="RescueProductDetail" component={RescueProductDetailScreen} options={{ title: 'Rescue Product Details' }} />

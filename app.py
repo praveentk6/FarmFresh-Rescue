@@ -8103,25 +8103,34 @@ def api_mobile_delete_buyer_requirement(req_id):
 
 @app.route('/api/mobile/meetings/schedule', methods=['POST'])
 def api_mobile_schedule_meeting():
-    """Allow Buyer to schedule a direct Meet & Sell farm visit for ANY product (Rescue Product OR Regular/Urgent Listing)."""
-    if not g.user or g.user['role'] not in ('buyer', 'admin'):
-        return jsonify({'success': False, 'error': 'Buyer authentication required'}), 403
+    """Allow Buyer OR Farmer to schedule a direct Meet & Sell farm visit for ANY product (Rescue Product OR Regular/Urgent Listing)."""
+    if not g.user or g.user['role'] not in ('buyer', 'farmer', 'admin'):
+        return jsonify({'success': False, 'error': 'Authentication required'}), 403
 
     data = request.get_json(silent=True) or {}
     try:
         product_id = int(data.get('product_id') or 0)
         listing_id = int(data.get('listing_id') or 0)
         qty_val = float(data.get('required_quantity') or 0)
+        explicit_buyer_id = int(data.get('buyer_id') or 0)
     except (ValueError, TypeError):
         return jsonify({'success': False, 'error': 'Valid product or listing ID and quantity are required'}), 400
 
     proposed_date = (data.get('proposed_date') or '').strip()
     proposed_time = (data.get('proposed_time') or '10:00 AM').strip()
     meeting_location = (data.get('meeting_location') or 'Farm Gate').strip()
-    buyer_notes = (data.get('buyer_notes') or '').strip()
+    buyer_notes = (data.get('buyer_notes') or data.get('notes') or '').strip()
 
     if (not product_id and not listing_id) or qty_val <= 0 or not proposed_date:
         return jsonify({'success': False, 'error': 'Product/Listing, positive quantity, and proposed date (YYYY-MM-DD) are required'}), 400
+
+    # Determine buyer_id (if Farmer initiates a direct meeting, they select a registered buyer)
+    if g.user['role'] == 'farmer':
+        if not explicit_buyer_id:
+            return jsonify({'success': False, 'error': 'Please select a buyer to schedule a direct meeting with'}), 400
+        target_buyer_id = explicit_buyer_id
+    else:
+        target_buyer_id = explicit_buyer_id if (g.user['role'] == 'admin' and explicit_buyer_id) else g.user['id']
 
     # If listing_id provided (or product_id not in rescue_products), automatically resolve/create a rescue_products entry
     if listing_id and not product_id:
@@ -8161,19 +8170,32 @@ def api_mobile_schedule_meeting():
             product_id = new_pid
 
     res = create_direct_meeting(
-        buyer_id=g.user['id'],
+        buyer_id=target_buyer_id,
         product_id=product_id,
         required_quantity=qty_val,
         proposed_date=proposed_date,
         proposed_time=proposed_time,
         meeting_location=meeting_location,
-        buyer_notes=buyer_notes
+        buyer_notes=buyer_notes if g.user['role'] != 'farmer' else f"[Farmer Invite] {buyer_notes}".strip()
     )
     ok, msg = res[0], res[1]
     meeting_raw = res[2] if len(res) > 2 else None
     meeting_id = meeting_raw.get('id') if isinstance(meeting_raw, dict) else meeting_raw
     if not ok:
         return jsonify({'success': False, 'error': msg}), 400
+
+    # If Farmer initiated the meeting, also notify the Buyer immediately
+    if g.user['role'] == 'farmer' and target_buyer_id:
+        try:
+            prod_label = (meeting_raw.get('product_name') if isinstance(meeting_raw, dict) else None) or 'Fresh Produce'
+            create_notification(
+                target_buyer_id,
+                f"🤝 Farmer {g.user['name']} invited you to a Direct Meeting for {prod_label} on {proposed_date} at {proposed_time} ({meeting_location}).",
+                "info"
+            )
+        except Exception:
+            pass
+
     return jsonify({'success': True, 'message': msg, 'meeting_id': meeting_id, 'meeting': meeting_raw if isinstance(meeting_raw, dict) else None, 'product_id': product_id}), 201
 
 

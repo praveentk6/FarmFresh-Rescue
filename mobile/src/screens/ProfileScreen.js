@@ -51,6 +51,8 @@ export default function ProfileScreen({ navigation }) {
         <View style={[styles.card, SHADOW]}>
           <Text style={styles.cardTitle}>🧰 {tr('Platform Tools & Pages', 'தளக் கருவிகள்')}</Text>
           {[
+            { label: '🤝 Direct Meeting (Every Product)', screen: 'MeetFarmers' },
+            { label: '🔄 Reschedule Meetings (Buyer & Farmer)', screen: 'BuyerReschedule' },
             { label: '💬 Messages & Chat', screen: 'Chat' },
             { label: '🔔 Notifications Center', screen: 'Notifications' },
             { label: '🤖 FarmFresh AI Assistant', screen: 'AiAssistant' },

@@ -31,6 +31,7 @@ const SAMPLE_CERTS = [
 ];
 import { useLanguage } from '../context/LanguageContext';
 import PhotoPickerModal from '../components/PhotoPickerModal';
+import ScheduleMeetingModal from '../components/ScheduleMeetingModal';
 import StatusBadge from '../components/StatusBadge';
 import { COLORS, SHADOW } from '../theme/theme';
 
@@ -74,6 +75,10 @@ export default function SellerDashboardScreen({ navigation }) {
   const [vDocType, setVDocType] = useState('Farmer ID / Uzhavar Attai');
   const [vDocNumber, setVDocNumber] = useState('');
   const [vSubmitting, setVSubmitting] = useState(false);
+
+  // Direct Meeting modal on any Farmer product
+  const [meetTarget, setMeetTarget] = useState(null);
+  const [meetIsRescue, setMeetIsRescue] = useState(false);
 
   // Product Reviews Filter / Sort / Reply
   const [starFilter, setStarFilter] = useState(0); // 0 = All, 1..5
@@ -303,6 +308,7 @@ export default function SellerDashboardScreen({ navigation }) {
   const verification = data?.verification || null;
   const listings = data?.listings || [];
   const orders = data?.orders || [];
+  const meetings = data?.meetings || [];
   const reschedules = data?.reschedules || [];
   const allReviews = data?.reviews || [];
   const notifications = data?.notifications || [];
@@ -404,21 +410,23 @@ export default function SellerDashboardScreen({ navigation }) {
           </TouchableOpacity>
         </View>
 
-        {/* Direct Urgent Rescue & Meeting Reschedule Quick Bar for Farmer */}
+        {/* Direct Urgent Rescue, Direct Meeting & Reschedule Modules Quick Bar */}
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
           <TouchableOpacity
             style={styles.urgentQuickBar}
             onPress={() => navigation?.navigate('RescueProductsManager', { autoOpenAdd: true })}
             activeOpacity={0.85}
           >
-            <Text style={styles.urgentQuickText} numberOfLines={1}>⚡ + Add Urgent Rescue</Text>
+            <Text style={styles.urgentQuickText} numberOfLines={1}>⚡ + Urgent Rescue</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.reschQuickBar}
-            onPress={() => navigation?.navigate('MeetAndSell')}
+            onPress={() => navigation?.navigate('BuyerReschedule')}
             activeOpacity={0.85}
           >
-            <Text style={styles.reschQuickText} numberOfLines={1}>🔄 Reschedule ({reschedules.length})</Text>
+            <Text style={styles.reschQuickText} numberOfLines={1}>
+              🔄 Reschedule ({meetings.length + reschedules.length})
+            </Text>
           </TouchableOpacity>
         </View>
 
@@ -435,7 +443,7 @@ export default function SellerDashboardScreen({ navigation }) {
             { key: 'orders', label: `📦 Orders (${orders.length})` },
             { key: 'rescue', label: `🛒 Rescue (${rescueProducts.length})` },
             { key: 'offers', label: `💼 Offers (${offers.length})` },
-            { key: 'meetings', label: `🔄 Meetings (${reschedules.length})` },
+            { key: 'meetings', label: `🔄 Meetings (${meetings.length})` },
             { key: 'escrow', label: `💳 Payouts (${payments.length + directSales.length})` },
             { key: 'verification', label: '🛡️ Verification' },
             { key: 'reviews', label: `⭐ Reviews (${allReviews.length})` },
@@ -473,8 +481,17 @@ export default function SellerDashboardScreen({ navigation }) {
                   {l.urgency_level === 'Urgent Sale' ? ' • ⚡ Urgent' : ''}
                 </Text>
                 <View style={styles.actionRow}>
+                  <TouchableOpacity
+                    style={[styles.btnBlue, { backgroundColor: '#0f766e' }]}
+                    onPress={() => {
+                      setMeetIsRescue(false);
+                      setMeetTarget(l);
+                    }}
+                  >
+                    <Text style={styles.btnText}>🤝 Direct Meet</Text>
+                  </TouchableOpacity>
                   <TouchableOpacity style={styles.btnGreen} onPress={() => navigation.navigate('ProductDetail', { listingId: l.id, initialItem: l })}>
-                    <Text style={styles.btnText}>🤖 Match Buyers</Text>
+                    <Text style={styles.btnText}>🤖 Match</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={styles.btnBlue} onPress={() => openEditModal(l)}>
                     <Text style={styles.btnText}>✏️ Edit</Text>
@@ -483,7 +500,7 @@ export default function SellerDashboardScreen({ navigation }) {
                     <Text style={styles.btnText}>{l.status === 'Available' ? 'Mark Sold' : 'Re-open'}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={styles.btnRed} onPress={() => confirmDeleteListing(l)}>
-                    <Text style={styles.btnText}>🗑️ Delete</Text>
+                    <Text style={styles.btnText}>🗑️</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -535,9 +552,20 @@ export default function SellerDashboardScreen({ navigation }) {
                 </TouchableOpacity>
               </View>
               {rescueProducts.slice(0, 6).map((rp) => (
-                <View key={rp.id} style={{ paddingVertical: 7, borderBottomWidth: 1, borderColor: '#f1f5f9' }}>
-                  <Text style={{ fontWeight: '800', color: COLORS.text }}>{rp.product_name} ({rp.quantity} kg)</Text>
-                  <Text style={styles.meta}>Rescue ₹{rp.rescue_price}/kg &bull; {rp.status}</Text>
+                <View key={rp.id} style={{ paddingVertical: 8, borderBottomWidth: 1, borderColor: '#f1f5f9', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontWeight: '800', color: COLORS.text }}>{rp.product_name} ({rp.quantity} kg)</Text>
+                    <Text style={styles.meta}>Rescue ₹{rp.rescue_price}/kg &bull; {rp.status}</Text>
+                  </View>
+                  <TouchableOpacity
+                    style={[styles.btnBlue, { backgroundColor: '#0f766e' }]}
+                    onPress={() => {
+                      setMeetIsRescue(true);
+                      setMeetTarget(rp);
+                    }}
+                  >
+                    <Text style={styles.btnText}>🤝 Direct Meet</Text>
+                  </TouchableOpacity>
                 </View>
               ))}
             </View>
@@ -597,29 +625,66 @@ export default function SellerDashboardScreen({ navigation }) {
             </>
           )}
 
-          {/* TAB 3: MEETING RESCHEDULE REQUESTS */}
+          {/* TAB 3: DIRECT MEETINGS & RESCHEDULE REQUESTS */}
           {tab === 'meetings' && (
-            reschedules.length === 0 ? <Text style={styles.empty}>No buyer meeting reschedule requests.</Text> :
-            reschedules.map((r) => (
-              <View key={r.id} style={[styles.card, SHADOW]}>
-                <View style={styles.rowBetween}>
-                  <Text style={styles.cardTitle}>{r.product_name || `Meeting #${r.meeting_id}`}</Text>
-                  <StatusBadge status={r.status} />
+            <>
+              <View style={[styles.card, SHADOW, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}>
+                <View style={{ flex: 1, marginRight: 8 }}>
+                  <Text style={styles.cardTitle}>🤝 Direct Meetings ({meetings.length})</Text>
+                  <Text style={styles.meta}>Manage farm visits or reschedule any meeting with buyers.</Text>
                 </View>
-                <Text style={styles.meta}>Proposed: {r.proposed_date} at {r.proposed_time}</Text>
-                <Text style={styles.meta}>Reason: {r.reason}</Text>
-                {r.status === 'Pending' && (
+                <TouchableOpacity style={styles.btnBlue} onPress={() => navigation.navigate('BuyerReschedule')}>
+                  <Text style={styles.btnText}>🔄 Reschedule Hub →</Text>
+                </TouchableOpacity>
+              </View>
+
+              {meetings.map((m) => (
+                <View key={`fm-${m.id}`} style={[styles.card, SHADOW]}>
+                  <View style={styles.rowBetween}>
+                    <Text style={styles.cardTitle}>{m.product_name || `Meeting #${m.id}`}</Text>
+                    <StatusBadge status={m.status} />
+                  </View>
+                  <Text style={styles.meta}>🛒 Buyer: {m.buyer_name || 'Buyer'}</Text>
+                  <Text style={styles.meta}>📅 {m.proposed_date} &bull; ⏰ {m.proposed_time} &bull; 📍 {m.meeting_location}</Text>
                   <View style={styles.actionRow}>
-                    <TouchableOpacity style={styles.btnGreen} onPress={() => respondReschedule(r.id, 'accept')}>
-                      <Text style={styles.btnText}>✓ Accept</Text>
+                    <TouchableOpacity style={styles.btnBlue} onPress={() => navigation.navigate('MeetingDetail', { meetingId: m.id })}>
+                      <Text style={styles.btnText}>🔍 Inspect / Reschedule</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.btnRed} onPress={() => respondReschedule(r.id, 'reject')}>
-                      <Text style={styles.btnText}>✕ Reject</Text>
+                    <TouchableOpacity style={styles.btnGreen} onPress={() => navigation.navigate('BuyerReschedule')}>
+                      <Text style={styles.btnText}>🔄 Reschedule</Text>
                     </TouchableOpacity>
                   </View>
-                )}
-              </View>
-            ))
+                </View>
+              ))}
+
+              <Text style={{ fontSize: 14, fontWeight: '900', color: COLORS.text, marginTop: 6, marginBottom: 8 }}>
+                📜 Reschedule Requests ({reschedules.length})
+              </Text>
+              {reschedules.length === 0 ? (
+                <Text style={styles.empty}>No buyer meeting reschedule requests yet.</Text>
+              ) : (
+                reschedules.map((r) => (
+                  <View key={r.id} style={[styles.card, SHADOW]}>
+                    <View style={styles.rowBetween}>
+                      <Text style={styles.cardTitle}>{r.product_name || `Meeting #${r.meeting_id}`}</Text>
+                      <StatusBadge status={r.status} />
+                    </View>
+                    <Text style={styles.meta}>Proposed: {r.proposed_date} at {r.proposed_time}</Text>
+                    <Text style={styles.meta}>Reason: {r.reason}</Text>
+                    {r.status === 'Pending' && r.requested_by === 'buyer' && (
+                      <View style={styles.actionRow}>
+                        <TouchableOpacity style={styles.btnGreen} onPress={() => respondReschedule(r.id, 'accept')}>
+                          <Text style={styles.btnText}>✓ Accept</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity style={styles.btnRed} onPress={() => respondReschedule(r.id, 'reject')}>
+                          <Text style={styles.btnText}>✕ Reject</Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
+                  </View>
+                ))
+              )}
+            </>
           )}
 
           {/* TAB 4: SELLER VERIFICATION */}
@@ -957,6 +1022,14 @@ export default function SellerDashboardScreen({ navigation }) {
         title="Upload Farm / ID Proof"
         onClose={() => setVPickerOpen(false)}
         onPicked={(uri) => setVDocUri(uri)}
+      />
+      <ScheduleMeetingModal
+        visible={Boolean(meetTarget)}
+        item={meetTarget}
+        isRescueProduct={meetIsRescue}
+        onClose={() => setMeetTarget(null)}
+        onScheduled={() => loadDashboard()}
+        navigation={navigation}
       />
     </SafeAreaView>
   );

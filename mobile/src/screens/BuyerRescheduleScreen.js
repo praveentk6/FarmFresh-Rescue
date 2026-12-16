@@ -5,6 +5,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiRequest } from '../config/api';
+import { useAuth } from '../context/AuthContext';
 import StatusBadge from '../components/StatusBadge';
 import { COLORS, SHADOW } from '../theme/theme';
 
@@ -14,6 +15,9 @@ function offsetDateStr(days) {
 }
 
 export default function BuyerRescheduleScreen({ navigation }) {
+  const { user } = useAuth();
+  const isFarmer = user?.role === 'farmer';
+
   const [meetings, setMeetings] = useState([]);
   const [reschedules, setReschedules] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -28,7 +32,8 @@ export default function BuyerRescheduleScreen({ navigation }) {
 
   const loadData = useCallback(async () => {
     try {
-      const res = await apiRequest('/api/mobile/buyer/dashboard');
+      const endpoint = isFarmer ? '/api/mobile/farmer/dashboard' : '/api/mobile/buyer/dashboard';
+      const res = await apiRequest(endpoint);
       setMeetings(res.meetings || []);
       setReschedules(res.reschedules || []);
     } catch (e) {
@@ -37,7 +42,7 @@ export default function BuyerRescheduleScreen({ navigation }) {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [isFarmer]);
 
   useEffect(() => {
     loadData();
@@ -66,7 +71,12 @@ export default function BuyerRescheduleScreen({ navigation }) {
         },
       });
       setReschMeeting(null);
-      Alert.alert('🔄 Reschedule Sent!', 'Your reschedule request has been sent to the farmer for approval.');
+      Alert.alert(
+        '🔄 Reschedule Sent!',
+        isFarmer
+          ? 'Your new schedule proposal has been sent to the buyer for approval.'
+          : 'Your reschedule request has been sent to the farmer for approval.'
+      );
       loadData();
     } catch (e) {
       Alert.alert('Reschedule Error', e.message);
@@ -77,8 +87,15 @@ export default function BuyerRescheduleScreen({ navigation }) {
 
   async function handleConfirm(meetingId) {
     try {
-      await apiRequest(`/api/meetings/${meetingId}/confirm`, { method: 'POST', body: {} });
-      Alert.alert('✓ Confirmed', 'Meeting confirmed!');
+      if (isFarmer) {
+        await apiRequest(`/api/meeting/${meetingId}/respond`, {
+          method: 'POST',
+          body: { action: 'accept', notes: 'Accepted by farmer on mobile' },
+        });
+      } else {
+        await apiRequest(`/api/meetings/${meetingId}/confirm`, { method: 'POST', body: {} });
+      }
+      Alert.alert('✓ Confirmed', 'Meeting schedule confirmed!');
       loadData();
     } catch (e) {
       Alert.alert('Error', e.message);
@@ -104,8 +121,24 @@ export default function BuyerRescheduleScreen({ navigation }) {
     ]);
   }
 
+  async function handleRespondReschedule(rescheduleId, action) {
+    try {
+      const res = await apiRequest(`/api/meetings/reschedule/${rescheduleId}/respond`, {
+        method: 'POST',
+        body: { action },
+      });
+      Alert.alert(
+        action === 'accept' ? '✓ Reschedule Approved' : '✕ Reschedule Rejected',
+        res.message || `Reschedule request ${action}ed.`
+      );
+      loadData();
+    } catch (e) {
+      Alert.alert('Response Error', e.message);
+    }
+  }
+
   const eligibleMeetings = meetings.filter((m) =>
-    ['Pending', 'Confirmed', 'Accepted', 'Rescheduled', 'Reschedule Requested'].includes(m.status)
+    ['Pending', 'Confirmed', 'Accepted', 'Rescheduled', 'Reschedule Requested', 'Negotiating'].includes(m.status)
   );
   const pendingReqCount = reschedules.filter((r) => r.status === 'Pending').length;
   const acceptedReqCount = reschedules.filter((r) => ['Accepted', 'Approved', 'Rescheduled'].includes(r.status)).length;
@@ -117,11 +150,21 @@ export default function BuyerRescheduleScreen({ navigation }) {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadData(); }} />}
       >
         {/* Header Banner */}
-        <View style={styles.banner}>
-          <Text style={styles.bannerTag}>🔄 BUYER MEETING RESCHEDULE MODULE</Text>
-          <Text style={styles.bannerTitle}>Reschedule Farm Meetings</Text>
+        <View style={[styles.banner, isFarmer && { backgroundColor: COLORS.primaryDeep }]}>
+          <View style={styles.rowBetween}>
+            <Text style={styles.bannerTag}>
+              🔄 {isFarmer ? 'FARMER' : 'BUYER'} MEETING RESCHEDULE MODULE
+            </Text>
+            <TouchableOpacity
+              style={styles.bannerNewBtn}
+              onPress={() => navigation.navigate('MeetFarmers')}
+            >
+              <Text style={styles.bannerNewBtnText}>🤝 + Direct Meet</Text>
+            </TouchableOpacity>
+          </View>
+          <Text style={styles.bannerTitle}>Direct Meetings &amp; Rescheduling</Text>
           <Text style={styles.bannerSub}>
-            Propose a new date &amp; time for any upcoming farm visit. The farmer receives an instant notification to accept or reject.
+            Propose a new date &amp; time on any scheduled meeting or accept/reject incoming reschedule requests in real time.
           </Text>
         </View>
 
@@ -141,30 +184,30 @@ export default function BuyerRescheduleScreen({ navigation }) {
           </View>
           <View style={[styles.kpi, SHADOW]}>
             <Text style={[styles.kpiVal, { color: COLORS.buyerBlue }]}>{reschedules.length}</Text>
-            <Text style={styles.kpiLbl}>Total History</Text>
+            <Text style={styles.kpiLbl}>History</Text>
           </View>
         </View>
 
         {loading ? (
           <View style={{ padding: 40, alignItems: 'center' }}>
-            <ActivityIndicator size="large" color={COLORS.buyerBlue} />
+            <ActivityIndicator size="large" color={isFarmer ? COLORS.primary : COLORS.buyerBlue} />
           </View>
         ) : (
           <>
             {/* Section 1: Active Meetings Eligible to Reschedule */}
-            <Text style={styles.sectionTitle}>📅 Upcoming Meetings ({eligibleMeetings.length})</Text>
+            <Text style={styles.sectionTitle}>📅 Active Direct Meetings ({eligibleMeetings.length})</Text>
             {eligibleMeetings.length === 0 ? (
               <View style={[styles.card, SHADOW, { alignItems: 'center', paddingVertical: 22 }]}>
                 <Text style={{ fontSize: 32, marginBottom: 6 }}>🤝</Text>
                 <Text style={{ fontWeight: '800', color: COLORS.text, fontSize: 14 }}>No Scheduled Meetings Yet</Text>
                 <Text style={[styles.meta, { textAlign: 'center', marginTop: 4 }]}>
-                  Schedule a direct farm visit with a farmer first, then you can confirm or reschedule anytime here.
+                  Schedule a direct farm visit on any product first, then confirm, inspect, or reschedule anytime here.
                 </Text>
                 <TouchableOpacity
                   style={[styles.btnGreen, { marginTop: 12, paddingHorizontal: 18, paddingVertical: 10 }]}
                   onPress={() => navigation.navigate('MeetFarmers')}
                 >
-                  <Text style={styles.btnText}>🤝 Schedule a Farm Meeting</Text>
+                  <Text style={styles.btnText}>🤝 Schedule a Direct Meeting</Text>
                 </TouchableOpacity>
               </View>
             ) : (
@@ -174,22 +217,30 @@ export default function BuyerRescheduleScreen({ navigation }) {
                     <Text style={styles.cardTitle}>{m.product_name || `Meeting #${m.id}`}</Text>
                     <StatusBadge status={m.status} />
                   </View>
-                  <Text style={styles.meta}>👨‍🌾 Seller: {m.farmer_name}</Text>
+                  <Text style={styles.meta}>
+                    {isFarmer ? `🛒 Buyer: ${m.buyer_name || 'Buyer'}` : `👨‍🌾 Farmer: ${m.farmer_name || 'Farmer'}`}
+                  </Text>
                   <Text style={[styles.meta, { fontWeight: '700', color: COLORS.text }]}>
                     📅 {m.proposed_date} &bull; ⏰ {m.proposed_time}
                   </Text>
-                  <Text style={styles.meta}>📍 {m.meeting_location}</Text>
+                  <Text style={styles.meta}>📍 {m.meeting_location || 'Farm Gate'}</Text>
 
                   <View style={styles.actionRow}>
                     <TouchableOpacity
                       style={[styles.btnBlue, { flex: 1 }]}
                       onPress={() => openReschedule(m)}
                     >
-                      <Text style={styles.btnText}>🔄 Reschedule Meeting</Text>
+                      <Text style={styles.btnText}>🔄 Reschedule</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.btnDark}
+                      onPress={() => navigation.navigate('MeetingDetail', { meetingId: m.id })}
+                    >
+                      <Text style={styles.btnText}>🔍 Details</Text>
                     </TouchableOpacity>
                     {['Pending', 'Rescheduled'].includes(m.status) && (
                       <TouchableOpacity style={styles.btnGreen} onPress={() => handleConfirm(m.id)}>
-                        <Text style={styles.btnText}>✓ Confirm</Text>
+                        <Text style={styles.btnText}>✓</Text>
                       </TouchableOpacity>
                     )}
                     <TouchableOpacity style={styles.btnRed} onPress={() => handleCancel(m.id)}>
@@ -200,33 +251,58 @@ export default function BuyerRescheduleScreen({ navigation }) {
               ))
             )}
 
-            {/* Section 2: Reschedule History */}
-            <Text style={[styles.sectionTitle, { marginTop: 12 }]}>📜 Reschedule History ({reschedules.length})</Text>
+            {/* Section 2: Reschedule Requests & History */}
+            <Text style={[styles.sectionTitle, { marginTop: 12 }]}>📜 Reschedule Requests &amp; History ({reschedules.length})</Text>
             {reschedules.length === 0 ? (
               <View style={[styles.card, SHADOW]}>
-                <Text style={styles.meta}>No reschedule requests submitted yet. Tap "🔄 Reschedule Meeting" above to submit one.</Text>
+                <Text style={styles.meta}>No reschedule requests yet. Tap "🔄 Reschedule" on any meeting above to propose a new slot.</Text>
               </View>
             ) : (
-              reschedules.map((rs) => (
-                <View key={rs.id} style={[styles.card, SHADOW]}>
-                  <View style={styles.rowBetween}>
-                    <Text style={styles.cardTitle}>{rs.product_name || `Meeting #${rs.meeting_id}`}</Text>
-                    <StatusBadge status={rs.status} />
-                  </View>
-                  {!!rs.original_date && (
-                    <Text style={styles.meta}>Original: {rs.original_date} • {rs.original_time}</Text>
-                  )}
-                  <Text style={[styles.meta, { color: '#0369a1', fontWeight: '800' }]}>
-                    Proposed: 📅 {rs.proposed_date} at ⏰ {rs.proposed_time}
-                  </Text>
-                  <Text style={styles.meta}>📝 Reason: {rs.reason}</Text>
-                  {!!rs.created_at && (
-                    <Text style={[styles.meta, { fontSize: 10, color: COLORS.textMuted }]}>
-                      Requested on {String(rs.created_at).slice(0, 16)}
+              reschedules.map((rs) => {
+                const requestedByOther = isFarmer
+                  ? rs.requested_by === 'buyer'
+                  : rs.requested_by === 'farmer';
+                const canRespond = rs.status === 'Pending' && requestedByOther;
+                return (
+                  <View key={rs.id} style={[styles.card, SHADOW]}>
+                    <View style={styles.rowBetween}>
+                      <Text style={styles.cardTitle}>{rs.product_name || `Meeting #${rs.meeting_id}`}</Text>
+                      <StatusBadge status={rs.status} />
+                    </View>
+                    <Text style={[styles.meta, { fontWeight: '700', color: COLORS.textSecondary }]}>
+                      Requested by: {rs.requested_by === 'farmer' ? '👨‍🌾 Farmer' : '🛒 Buyer'}
                     </Text>
-                  )}
-                </View>
-              ))
+                    {!!rs.original_date && (
+                      <Text style={styles.meta}>Original: {rs.original_date} • {rs.original_time}</Text>
+                    )}
+                    <Text style={[styles.meta, { color: '#0369a1', fontWeight: '800' }]}>
+                      Proposed: 📅 {rs.proposed_date} at ⏰ {rs.proposed_time}
+                    </Text>
+                    <Text style={styles.meta}>📝 Reason: {rs.reason}</Text>
+                    {!!rs.created_at && (
+                      <Text style={[styles.meta, { fontSize: 10, color: COLORS.textMuted }]}>
+                        Requested on {String(rs.created_at).slice(0, 16)}
+                      </Text>
+                    )}
+                    {canRespond && (
+                      <View style={styles.actionRow}>
+                        <TouchableOpacity
+                          style={[styles.btnGreen, { flex: 1 }]}
+                          onPress={() => handleRespondReschedule(rs.id, 'accept')}
+                        >
+                          <Text style={styles.btnText}>✓ Accept New Time</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.btnRed}
+                          onPress={() => handleRespondReschedule(rs.id, 'reject')}
+                        >
+                          <Text style={styles.btnText}>✕ Reject</Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
+                  </View>
+                );
+              })
             )}
           </>
         )}
@@ -259,7 +335,7 @@ export default function BuyerRescheduleScreen({ navigation }) {
             </View>
             <TextInput style={styles.input} placeholder="New Date (YYYY-MM-DD) *" value={newDate} onChangeText={setNewDate} />
 
-            <Text style={styles.fieldLbl}>Quick Time Slot:</Text>
+            <Text style={styles.fieldLbl}>Time Slot:</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 4 }} contentContainerStyle={{ gap: 6 }}>
               {['09:00 AM', '10:30 AM', '02:00 PM', '04:30 PM', '06:00 PM'].map((slot) => (
                 <TouchableOpacity
@@ -271,37 +347,39 @@ export default function BuyerRescheduleScreen({ navigation }) {
                 </TouchableOpacity>
               ))}
             </ScrollView>
-            <TextInput style={styles.input} placeholder="New Time (e.g. 11:30 AM)" value={newTime} onChangeText={setNewTime} />
+            <TextInput style={styles.input} placeholder="New Time (e.g. 10:30 AM) *" value={newTime} onChangeText={setNewTime} />
 
-            <Text style={styles.fieldLbl}>Reason for Rescheduling *:</Text>
+            <Text style={styles.fieldLbl}>Quick Reason:</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 4 }} contentContainerStyle={{ gap: 6 }}>
-              {['Transport / Traffic delay', 'Prefer early morning pickup', 'Schedule conflict'].map((r) => (
-                <TouchableOpacity
-                  key={r}
-                  style={[styles.chip, reason === r && styles.chipActive]}
-                  onPress={() => setReason(r)}
-                >
-                  <Text style={[styles.chipText, reason === r && { color: '#fff' }]}>{r}</Text>
+              {(isFarmer
+                ? ['Harvest timing shifted', 'Sorting produce lot', 'Farm-gate weather delay', 'Prefer evening inspection']
+                : ['Transport delay', 'Traffic on route', 'Prefer morning pickup', 'Need extra crates']
+              ).map((r) => (
+                <TouchableOpacity key={r} style={styles.chip} onPress={() => setReason(r)}>
+                  <Text style={styles.chipText}>{r}</Text>
                 </TouchableOpacity>
               ))}
             </ScrollView>
             <TextInput
               style={[styles.input, { height: 70, textAlignVertical: 'top' }]}
               multiline
-              placeholder="Explain why you need to reschedule *"
+              placeholder="Reason for rescheduling *"
               value={reason}
               onChangeText={setReason}
             />
 
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
               <TouchableOpacity
                 style={[styles.btnBlue, { flex: 1, paddingVertical: 12 }, submitting && { opacity: 0.7 }]}
                 onPress={handleSubmitReschedule}
                 disabled={submitting}
               >
-                <Text style={styles.btnText}>{submitting ? 'Sending...' : 'Submit Reschedule Request'}</Text>
+                <Text style={styles.btnText}>{submitting ? 'Sending...' : '🔄 Send Reschedule Request'}</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.btnRed, { paddingVertical: 12 }]} onPress={() => setReschMeeting(null)}>
+              <TouchableOpacity
+                style={[styles.btnRed, { paddingVertical: 12 }]}
+                onPress={() => setReschMeeting(null)}
+              >
                 <Text style={styles.btnText}>Cancel</Text>
               </TouchableOpacity>
             </View>
@@ -314,14 +392,28 @@ export default function BuyerRescheduleScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: COLORS.bg },
-  banner: { backgroundColor: '#0369a1', borderRadius: 16, padding: 16, marginBottom: 12 },
-  bannerTag: { fontSize: 10, fontWeight: '800', color: '#bae6fd', letterSpacing: 0.7 },
-  bannerTitle: { fontSize: 20, fontWeight: '900', color: '#fff', marginTop: 2 },
-  bannerSub: { fontSize: 12, color: '#e0f2fe', marginTop: 4 },
+  banner: {
+    backgroundColor: '#0369a1',
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 14,
+  },
+  bannerTag: { fontSize: 10, fontWeight: '900', color: '#bae6fd', letterSpacing: 0.7 },
+  bannerNewBtn: {
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.35)',
+  },
+  bannerNewBtnText: { color: '#fff', fontSize: 11, fontWeight: '900' },
+  bannerTitle: { fontSize: 20, fontWeight: '900', color: '#fff', marginTop: 6 },
+  bannerSub: { fontSize: 12, color: '#e0f2fe', marginTop: 4, lineHeight: 17 },
   kpiRow: { flexDirection: 'row', gap: 8, marginBottom: 14 },
   kpi: {
-    flex: 1, backgroundColor: '#fff', borderRadius: 12, paddingVertical: 10,
-    alignItems: 'center', borderWidth: 1, borderColor: COLORS.border,
+    flex: 1, backgroundColor: '#fff', borderRadius: 12, paddingVertical: 10, alignItems: 'center',
+    borderWidth: 1, borderColor: COLORS.border,
   },
   kpiVal: { fontSize: 18, fontWeight: '900', color: COLORS.text },
   kpiLbl: { fontSize: 10, fontWeight: '700', color: COLORS.textMuted, marginTop: 2 },
@@ -330,18 +422,19 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff', borderRadius: 14, padding: 14,
     borderWidth: 1, borderColor: COLORS.border, marginBottom: 10,
   },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  cardTitle: { fontSize: 14, fontWeight: '800', color: COLORS.text, flex: 1, marginRight: 8 },
-  meta: { fontSize: 12, color: COLORS.textSecondary, marginTop: 2 },
+  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  cardTitle: { fontSize: 14, fontWeight: '900', color: COLORS.text, flex: 1 },
+  meta: { fontSize: 12, color: COLORS.textSecondary, marginTop: 3 },
   actionRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
   btnBlue: { backgroundColor: COLORS.buyerBlue, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 9, alignItems: 'center' },
+  btnDark: { backgroundColor: '#0f172a', paddingHorizontal: 11, paddingVertical: 9, borderRadius: 9, alignItems: 'center' },
   btnGreen: { backgroundColor: COLORS.primary, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 9, alignItems: 'center' },
   btnRed: { backgroundColor: COLORS.danger, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 9, alignItems: 'center' },
   btnText: { color: '#fff', fontSize: 12, fontWeight: '800' },
   modalBg: { flex: 1, backgroundColor: 'rgba(15,23,42,0.7)', justifyContent: 'center', padding: 18 },
   modalCard: { backgroundColor: '#fff', borderRadius: 16, padding: 18 },
   modalTitle: { fontSize: 17, fontWeight: '900', color: COLORS.text, marginBottom: 4 },
-  fieldLbl: { fontSize: 11, fontWeight: '800', color: COLORS.textSecondary, marginTop: 8 },
+  fieldLbl: { fontSize: 11, fontWeight: '800', color: COLORS.textSecondary, marginTop: 10 },
   chip: {
     backgroundColor: '#f1f5f9', borderWidth: 1, borderColor: '#cbd5e1',
     paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999,
@@ -350,6 +443,6 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 11, fontWeight: '800', color: COLORS.textSecondary },
   input: {
     backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1',
-    borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, fontSize: 13, marginTop: 6,
+    borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 13, marginTop: 8,
   },
 });

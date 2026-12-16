@@ -4,8 +4,9 @@ import {
   ActivityIndicator, Alert, Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { apiRequest } from '../config/api';
+import { apiRequest, resolveImageUrl } from '../config/api';
 import { useAuth } from '../context/AuthContext';
+import ScheduleMeetingModal from '../components/ScheduleMeetingModal';
 import { COLORS, SHADOW } from '../theme/theme';
 
 export default function SellerProfileScreen({ route, navigation }) {
@@ -13,6 +14,8 @@ export default function SellerProfileScreen({ route, navigation }) {
   const { user } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [meetTarget, setMeetTarget] = useState(null);
+  const [meetIsRescue, setMeetIsRescue] = useState(false);
 
   const loadSeller = useCallback(async () => {
     try {
@@ -103,18 +106,27 @@ export default function SellerProfileScreen({ route, navigation }) {
 
         <Text style={styles.secTitle}>🌾 Active Produce Lots ({listings.length})</Text>
         {listings.map((item) => (
-          <TouchableOpacity
-            key={item.id}
-            style={[styles.itemCard, SHADOW]}
-            onPress={() => navigation.navigate('ProductDetail', { listingId: item.id, initialItem: item })}
-          >
-            <Image source={{ uri: item.photo_url }} style={styles.thumb} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.itemTitle}>{item.crop_name}</Text>
-              <Text style={styles.meta}>{item.quantity} {item.unit} &bull; ₹{item.price_per_unit}/{item.unit}</Text>
-            </View>
-            <Text style={styles.go}>View →</Text>
-          </TouchableOpacity>
+          <View key={item.id} style={[styles.itemCard, SHADOW]}>
+            <TouchableOpacity
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}
+              onPress={() => navigation.navigate('ProductDetail', { listingId: item.id, initialItem: item })}
+            >
+              <Image source={{ uri: resolveImageUrl(item.photo_url || item.photo) }} style={styles.thumb} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.itemTitle}>{item.crop_name}</Text>
+                <Text style={styles.meta}>{item.quantity} {item.unit} &bull; ₹{item.price_per_unit}/{item.unit}</Text>
+              </View>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.meetMiniBtn}
+              onPress={() => {
+                setMeetIsRescue(false);
+                setMeetTarget({ ...item, farmer_name: seller.name });
+              }}
+            >
+              <Text style={styles.meetMiniText}>🤝 Meet</Text>
+            </TouchableOpacity>
+          </View>
         ))}
 
         {rescue.length > 0 && (
@@ -122,11 +134,25 @@ export default function SellerProfileScreen({ route, navigation }) {
             <Text style={[styles.secTitle, { marginTop: 10 }]}>⚡ Rescue Market Lots ({rescue.length})</Text>
             {rescue.map((rp) => (
               <View key={rp.id} style={[styles.itemCard, SHADOW]}>
-                <Image source={{ uri: rp.photo_url }} style={styles.thumb} />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.itemTitle}>{rp.product_name}</Text>
-                  <Text style={styles.meta}>{rp.quantity} kg &bull; Rescue ₹{rp.rescue_price}/kg</Text>
-                </View>
+                <TouchableOpacity
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}
+                  onPress={() => navigation.navigate('RescueProductDetail', { productId: rp.id, initialProduct: rp })}
+                >
+                  <Image source={{ uri: resolveImageUrl(rp.photo_url || rp.photo) }} style={styles.thumb} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.itemTitle}>{rp.product_name}</Text>
+                    <Text style={styles.meta}>{rp.quantity} kg &bull; Rescue ₹{rp.rescue_price}/kg</Text>
+                  </View>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.meetMiniBtn}
+                  onPress={() => {
+                    setMeetIsRescue(true);
+                    setMeetTarget({ ...rp, farmer_name: seller.name });
+                  }}
+                >
+                  <Text style={styles.meetMiniText}>🤝 Meet</Text>
+                </TouchableOpacity>
               </View>
             ))}
           </>
@@ -152,6 +178,14 @@ export default function SellerProfileScreen({ route, navigation }) {
           ))
         )}
       </ScrollView>
+
+      <ScheduleMeetingModal
+        visible={Boolean(meetTarget)}
+        item={meetTarget}
+        isRescueProduct={meetIsRescue}
+        onClose={() => setMeetTarget(null)}
+        navigation={navigation}
+      />
     </SafeAreaView>
   );
 }
@@ -188,6 +222,10 @@ const styles = StyleSheet.create({
   },
   thumb: { width: 56, height: 56, borderRadius: 10 },
   itemTitle: { fontSize: 14, fontWeight: '800', color: COLORS.text },
-  go: { fontSize: 12, fontWeight: '800', color: COLORS.primary },
+  meetMiniBtn: {
+    backgroundColor: COLORS.buyerSoft, borderWidth: 1, borderColor: COLORS.buyerBorder,
+    paddingHorizontal: 10, paddingVertical: 7, borderRadius: 9,
+  },
+  meetMiniText: { fontSize: 11, fontWeight: '900', color: '#0369a1' },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
 });

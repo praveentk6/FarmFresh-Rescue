@@ -104,6 +104,19 @@ export default function BuyerDashboardScreen({ navigation }) {
     }
   }
 
+  async function respondReschedule(rescheduleId, action) {
+    try {
+      await apiRequest(`/api/meetings/reschedule/${rescheduleId}/respond`, {
+        method: 'POST',
+        body: { action },
+      });
+      Alert.alert('Updated', `Reschedule request ${action}ed.`);
+      loadDashboard();
+    } catch (e) {
+      Alert.alert('Error', e.message);
+    }
+  }
+
   function openNewReview(order) {
     setEditingReview(null);
     setReviewOrder(order);
@@ -309,7 +322,7 @@ export default function BuyerDashboardScreen({ navigation }) {
           <TouchableOpacity style={[styles.moduleTile, { backgroundColor: '#ecfdf5', borderColor: '#6ee7b7' }]} onPress={() => navigation?.navigate('MeetFarmers')}>
             <Text style={styles.moduleIco}>🤝</Text>
             <Text style={[styles.moduleText, { color: '#065f46' }]} numberOfLines={2}>
-              {lang === 'ta' ? 'நேரடி சந்திப்பு' : 'Meet Farmers'}
+              {lang === 'ta' ? 'நேரடி சந்திப்பு' : 'Direct Meeting'}
             </Text>
           </TouchableOpacity>
         </View>
@@ -562,6 +575,16 @@ export default function BuyerDashboardScreen({ navigation }) {
                       Proposed: 📅 {rs.proposed_date} at ⏰ {rs.proposed_time}
                     </Text>
                     <Text style={styles.meta}>Reason: {rs.reason}</Text>
+                    {rs.status === 'Pending' && rs.requested_by === 'farmer' && (
+                      <View style={styles.actionRow}>
+                        <TouchableOpacity style={styles.btnGreen} onPress={() => respondReschedule(rs.id, 'accept')}>
+                          <Text style={styles.btnText}>✓ Accept New Time</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity style={styles.btnRed} onPress={() => respondReschedule(rs.id, 'reject')}>
+                          <Text style={styles.btnText}>✕ Reject</Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
                   </View>
                 ))
               )}

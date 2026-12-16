@@ -118,6 +118,36 @@ export default function HomeScreen({ navigation }) {
           </View>
         </View>
 
+        {/* Dedicated Direct Meeting & Reschedule Modules Strip (Buyer & Farmer) */}
+        <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 16, marginBottom: 14 }}>
+          <TouchableOpacity
+            style={[SHADOW, {
+              flex: 1, backgroundColor: '#ecfdf5', borderWidth: 1, borderColor: '#6ee7b7',
+              borderRadius: 14, padding: 12,
+            }]}
+            onPress={() => navigation.navigate('MeetFarmers')}
+            activeOpacity={0.85}
+          >
+            <Text style={{ fontSize: 13, fontWeight: '900', color: '#065f46' }}>🤝 Direct Meeting</Text>
+            <Text style={{ fontSize: 10.5, color: '#047857', marginTop: 2, fontWeight: '600' }}>
+              Every product • Farm visit
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[SHADOW, {
+              flex: 1, backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#93c5fd',
+              borderRadius: 14, padding: 12,
+            }]}
+            onPress={() => navigation.navigate('BuyerReschedule')}
+            activeOpacity={0.85}
+          >
+            <Text style={{ fontSize: 13, fontWeight: '900', color: '#0369a1' }}>🔄 Reschedule</Text>
+            <Text style={{ fontSize: 10.5, color: '#0284c7', marginTop: 2, fontWeight: '600' }}>
+              Buyer &amp; Farmer meetings
+            </Text>
+          </TouchableOpacity>
+        </View>
+
         {/* Quick Navigation Strip matching Web Navbar */}
         <ScrollView
           horizontal
@@ -159,12 +189,20 @@ export default function HomeScreen({ navigation }) {
             </>
           )}
           {user?.role === 'farmer' && (
-            <TouchableOpacity
-              style={[styles.quickPill, { backgroundColor: COLORS.urgentSoft, borderColor: COLORS.urgentBorder }]}
-              onPress={() => navigation.navigate('RescueProductsManager', { autoOpenAdd: true })}
-            >
-              <Text style={[styles.quickPillText, { color: COLORS.urgent }]}>⚡ + Add Urgent Rescue</Text>
-            </TouchableOpacity>
+            <>
+              <TouchableOpacity
+                style={[styles.quickPill, { backgroundColor: COLORS.urgentSoft, borderColor: COLORS.urgentBorder }]}
+                onPress={() => navigation.navigate('RescueProductsManager', { autoOpenAdd: true })}
+              >
+                <Text style={[styles.quickPillText, { color: COLORS.urgent }]}>⚡ + Add Urgent Rescue</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.quickPill, { backgroundColor: '#eff6ff', borderColor: '#93c5fd' }]}
+                onPress={() => navigation.navigate('BuyerReschedule')}
+              >
+                <Text style={[styles.quickPillText, { color: '#0369a1' }]}>🔄 Reschedule Meetings</Text>
+              </TouchableOpacity>
+            </>
           )}
           <TouchableOpacity
             style={styles.quickPill}

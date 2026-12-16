@@ -6,6 +6,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiRequest, resolveImageUrl } from '../config/api';
 import { useLanguage } from '../context/LanguageContext';
+import ScheduleMeetingModal from '../components/ScheduleMeetingModal';
 import { COLORS, SHADOW } from '../theme/theme';
 
 export default function RescueProductDetailScreen({ route, navigation }) {
@@ -206,26 +207,13 @@ export default function RescueProductDetailScreen({ route, navigation }) {
         </TouchableOpacity>
       </View>
 
-      <Modal visible={meetOpen} transparent animationType="slide">
-        <View style={styles.modalBg}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>🤝 {tr('Schedule Farm-Gate Inspection', 'நேரடி பண்ணை சந்திப்பு')}</Text>
-            <TextInput style={styles.input} placeholder="Required Quantity (kg)" keyboardType="numeric" value={qty} onChangeText={setQty} />
-            <TextInput style={styles.input} placeholder="Proposed Date (YYYY-MM-DD)" value={propDate} onChangeText={setPropDate} />
-            <TextInput style={styles.input} placeholder="Time (e.g. 10:00 AM)" value={propTime} onChangeText={setPropTime} />
-            <TextInput style={styles.input} placeholder="Meeting Location" value={meetLoc} onChangeText={setMeetLoc} />
-            <TextInput style={styles.input} placeholder="Buyer Notes (optional)" value={notes} onChangeText={setNotes} />
-            <View style={styles.actions}>
-              <TouchableOpacity style={[styles.btn, { flex: 1, backgroundColor: COLORS.primary }]} onPress={handleScheduleVisit} disabled={submitting}>
-                <Text style={styles.btnText}>{submitting ? 'Sending...' : 'Request Meeting'}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[styles.btn, { backgroundColor: COLORS.danger }]} onPress={() => setMeetOpen(false)}>
-                <Text style={styles.btnText}>Cancel</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
+      <ScheduleMeetingModal
+        visible={meetOpen}
+        item={product}
+        isRescueProduct={true}
+        onClose={() => setMeetOpen(false)}
+        navigation={navigation}
+      />
     </SafeAreaView>
   );
 }
