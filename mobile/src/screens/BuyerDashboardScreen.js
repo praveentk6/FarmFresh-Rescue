@@ -11,6 +11,7 @@ import { COLORS, SHADOW } from '../theme/theme';
 export default function BuyerDashboardScreen({ navigation }) {
   const [data, setData] = useState(null);
   const [tab, setTab] = useState('orders'); // orders | meetings | reviews | notifications
+  const [lang, setLang] = useState('en'); // en | ta
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -174,39 +175,77 @@ export default function BuyerDashboardScreen({ navigation }) {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <View style={styles.rowBetween}>
-          <Text style={styles.title}>🛒 Buyer Dashboard</Text>
-          <TouchableOpacity
-            style={styles.postReqBtn}
-            onPress={() => navigation?.navigate('PostRequirement')}
-          >
-            <Text style={styles.postReqBtnText}>➕ + Post Requirement</Text>
-          </TouchableOpacity>
+          <View style={{ flex: 1, marginRight: 8 }}>
+            <Text style={styles.title}>
+              🛒 {lang === 'ta' ? 'வாங்குபவர் தளம்' : 'Buyer Portal'}
+            </Text>
+            <Text style={{ fontSize: 11, color: '#0369a1', fontWeight: '700' }}>
+              {data?.user?.name ? `${data.user.name} • ` : ''}Procurement Hub
+            </Text>
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <TouchableOpacity
+              style={styles.langPill}
+              onPress={() => setLang(lang === 'en' ? 'ta' : 'en')}
+            >
+              <Text style={styles.langPillText}>{lang === 'en' ? 'EN | தமிழ்' : 'தமிழ் | EN'}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.bellBtn}
+              onPress={() => setTab('notifications')}
+            >
+              <Text style={{ fontSize: 14 }}>🔔</Text>
+              {notifications.length > 0 && (
+                <View style={styles.bellBadge}>
+                  <Text style={styles.bellBadgeText}>{notifications.length}</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          </View>
         </View>
 
-        {/* Buyer Navbar Feature Strip matching Web Header */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }} contentContainerStyle={{ gap: 6 }}>
-          <TouchableOpacity style={styles.buyerNavPill} onPress={() => navigation?.navigate('MarketTab', { initialUrgent: false })}>
-            <Text style={styles.buyerNavText}>🥕 Browse Produce</Text>
+        {/* Symmetrical 3x2 Buyer Modules Grid */}
+        <View style={styles.moduleGrid}>
+          <TouchableOpacity style={styles.moduleTile} onPress={() => navigation?.navigate('MarketTab', { initialUrgent: false })}>
+            <Text style={styles.moduleIco}>🥕</Text>
+            <Text style={styles.moduleText} numberOfLines={2}>
+              {lang === 'ta' ? 'விளைபொருட்கள்' : 'Browse Produce'}
+            </Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.buyerNavPill, { backgroundColor: COLORS.urgentSoft, borderColor: COLORS.urgentBorder }]} onPress={() => navigation?.navigate('MarketTab', { initialUrgent: true })}>
-            <Text style={[styles.buyerNavText, { color: COLORS.urgent }]}>⚡ Urgent Rescue</Text>
+          <TouchableOpacity style={[styles.moduleTile, { backgroundColor: COLORS.urgentSoft, borderColor: COLORS.urgentBorder }]} onPress={() => navigation?.navigate('MarketTab', { initialUrgent: true })}>
+            <Text style={styles.moduleIco}>⚡</Text>
+            <Text style={[styles.moduleText, { color: COLORS.urgent }]} numberOfLines={2}>
+              {lang === 'ta' ? 'அவசர மீட்பு' : 'Urgent Rescue'}
+            </Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.buyerNavPill, { backgroundColor: COLORS.primarySoft, borderColor: COLORS.primaryBorder }]} onPress={() => navigation?.navigate('RescueMarket')}>
-            <Text style={[styles.buyerNavText, { color: COLORS.primaryDeep }]}>🛒 Rescue Market</Text>
+          <TouchableOpacity style={[styles.moduleTile, { backgroundColor: COLORS.primarySoft, borderColor: COLORS.primaryBorder }]} onPress={() => navigation?.navigate('RescueMarket')}>
+            <Text style={styles.moduleIco}>🛒</Text>
+            <Text style={[styles.moduleText, { color: COLORS.primaryDeep }]} numberOfLines={2}>
+              {lang === 'ta' ? 'மீட்பு சந்தை' : 'Rescue Market'}
+            </Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.buyerNavPill} onPress={() => setTab('orders')}>
-            <Text style={styles.buyerNavText}>📦 My Orders / Enquiries</Text>
+          <TouchableOpacity style={styles.moduleTile} onPress={() => setTab('orders')}>
+            {orders.length > 0 && (
+              <View style={styles.tileBadge}><Text style={styles.tileBadgeText}>{orders.length}</Text></View>
+            )}
+            <Text style={styles.moduleIco}>📦</Text>
+            <Text style={styles.moduleText} numberOfLines={2}>
+              {lang === 'ta' ? 'எனது ஆர்டர்கள்' : 'My Orders'}
+            </Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.buyerNavPill, { backgroundColor: COLORS.buyerSoft, borderColor: COLORS.buyerBorder }]} onPress={() => navigation?.navigate('PostRequirement')}>
-            <Text style={[styles.buyerNavText, { color: '#0369a1' }]}>➕ + Post Requirement</Text>
+          <TouchableOpacity style={[styles.moduleTile, { backgroundColor: COLORS.buyerSoft, borderColor: COLORS.buyerBorder }]} onPress={() => navigation?.navigate('PostRequirement')}>
+            <Text style={styles.moduleIco}>➕</Text>
+            <Text style={[styles.moduleText, { color: '#0369a1' }]} numberOfLines={2}>
+              {lang === 'ta' ? '+ தேவை சேர்' : '+ Requirement'}
+            </Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.buyerNavPill} onPress={() => navigation?.navigate('MeetFarmers')}>
-            <Text style={styles.buyerNavText}>🤝 Meet Farmers</Text>
+          <TouchableOpacity style={[styles.moduleTile, { backgroundColor: '#ecfdf5', borderColor: '#6ee7b7' }]} onPress={() => navigation?.navigate('MeetFarmers')}>
+            <Text style={styles.moduleIco}>🤝</Text>
+            <Text style={[styles.moduleText, { color: '#065f46' }]} numberOfLines={2}>
+              {lang === 'ta' ? 'நேரடி சந்திப்பு' : 'Meet Farmers'}
+            </Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.buyerNavPill} onPress={() => setTab('notifications')}>
-            <Text style={styles.buyerNavText}>🔔 Alerts ({notifications.length})</Text>
-          </TouchableOpacity>
-        </ScrollView>
+        </View>
         <View style={styles.kpiRow}>
           <View style={styles.kpi}><Text style={styles.kpiVal}>{stats.total_orders ?? 0}</Text><Text style={styles.kpiLbl}>Orders</Text></View>
           <View style={styles.kpi}><Text style={[styles.kpiVal, { color: COLORS.primary }]}>{stats.delivered_orders ?? 0}</Text><Text style={styles.kpiLbl}>Delivered</Text></View>
@@ -396,14 +435,45 @@ export default function BuyerDashboardScreen({ navigation }) {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: COLORS.bg },
   header: { backgroundColor: '#fff', padding: 16, borderBottomWidth: 1, borderColor: COLORS.border },
-  title: { fontSize: 19, fontWeight: '900', color: COLORS.text, marginBottom: 8 },
-  postReqBtn: { backgroundColor: COLORS.buyerBlue, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 10, marginBottom: 8 },
-  postReqBtnText: { color: '#fff', fontSize: 11, fontWeight: '800' },
-  buyerNavPill: {
-    backgroundColor: '#f8fafc', borderWidth: 1, borderColor: COLORS.border,
-    paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999,
+  title: { fontSize: 19, fontWeight: '900', color: COLORS.text },
+  langPill: {
+    backgroundColor: '#f1f5f9', borderWidth: 1, borderColor: '#cbd5e1',
+    paddingHorizontal: 9, paddingVertical: 6, borderRadius: 999,
   },
-  buyerNavText: { fontSize: 11, fontWeight: '800', color: COLORS.text },
+  langPillText: { fontSize: 11, fontWeight: '800', color: '#0369a1' },
+  bellBtn: {
+    position: 'relative', backgroundColor: '#fff7ed', borderWidth: 1, borderColor: '#fed7aa',
+    width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center',
+  },
+  bellBadge: {
+    position: 'absolute', top: -4, right: -4, backgroundColor: '#ea580c',
+    minWidth: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3,
+  },
+  bellBadgeText: { color: '#fff', fontSize: 9, fontWeight: '900' },
+  moduleGrid: {
+    flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8, marginTop: 10, marginBottom: 10,
+  },
+  moduleTile: {
+    position: 'relative',
+    width: '31.5%',
+    minHeight: 70,
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  moduleIco: { fontSize: 20, lineHeight: 22 },
+  moduleText: { fontSize: 10.5, fontWeight: '800', color: COLORS.text, textAlign: 'center', lineHeight: 13 },
+  tileBadge: {
+    position: 'absolute', top: 4, right: 5, backgroundColor: '#0f172a',
+    minWidth: 18, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4,
+  },
+  tileBadgeText: { color: '#fff', fontSize: 9, fontWeight: '900' },
   kpiRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
   kpi: { flex: 1, backgroundColor: '#f8fafc', borderRadius: 10, padding: 8, alignItems: 'center', borderWidth: 1, borderColor: COLORS.border },
   kpiVal: { fontSize: 17, fontWeight: '900', color: COLORS.text },

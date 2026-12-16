@@ -28,6 +28,58 @@
     </div>
   </div>
 
+  <!-- Buyer Quick Modules Strip (Symmetrical 3x2 Mobile / 6x1 Desktop App Grid) -->
+  <section class="ffr-modules-card" id="buyerQuickModules" aria-label="Buyer Modules">
+    <div class="ffr-modules-top">
+      <div class="ffr-modules-title">
+        <span>🛒</span>
+        <span>{{ 'Buyer Modules' if lang == 'en' else 'வாங்குபவர் தொகுதிகள்' }}</span>
+      </div>
+      <div class="ffr-modules-utils">
+        <div class="ffr-util-lang">
+          <a href="{{ url_for('set_language', lang_code='en') }}" class="{% if lang == 'en' %}active{% endif %}">EN</a>
+          <a href="{{ url_for('set_language', lang_code='ta') }}" class="{% if lang == 'ta' %}active{% endif %}">தமிழ்</a>
+        </div>
+        <a href="{{ url_for('notifications_view') }}" class="ffr-util-alert">
+          🔔{% if unread_count > 0 %}<span class="cnt">{{ unread_count }}</span>{% endif %}
+        </a>
+        <a href="{{ url_for('profile_view') }}" class="ffr-util-user buyer">
+          <span class="ffr-util-avatar">{{ current_user['name'][0]|upper }}</span>
+          <span>{{ current_user['name'].split()[0] }}</span>
+          <span class="role-tag" style="background:#dbeafe;color:#0284c7;padding:1px 5px;border-radius:6px;font-size:10px;">Buyer</span>
+        </a>
+      </div>
+    </div>
+
+    <div class="ffr-modules-grid">
+      <a href="{{ url_for('browse_listings') }}" class="ffr-module-tile">
+        <span class="ffr-module-ico">🥕</span>
+        <span class="ffr-module-lbl">{{ 'Browse Produce' if lang == 'en' else 'விளைபொருட்கள்' }}</span>
+      </a>
+      <a href="{{ url_for('browse_listings', urgency='urgent_only') }}" class="ffr-module-tile accent-orange">
+        <span class="ffr-module-ico">⚡</span>
+        <span class="ffr-module-lbl">{{ 'Urgent Rescue' if lang == 'en' else 'அவசர மீட்பு' }}</span>
+      </a>
+      <a href="{{ url_for('browse_rescue_products') }}" class="ffr-module-tile accent-green">
+        <span class="ffr-module-ico">🛒</span>
+        <span class="ffr-module-lbl">{{ 'Rescue Market' if lang == 'en' else 'மீட்பு சந்தை' }}</span>
+      </a>
+      <a href="#buyerOrdersSection" onclick="var b=document.querySelector('[data-buyer-tab=&quot;orders&quot;]'); if(b){b.click(); return false;}" class="ffr-module-tile">
+        {% if total_orders > 0 %}<span class="ffr-module-badge">{{ total_orders }}</span>{% endif %}
+        <span class="ffr-module-ico">📦</span>
+        <span class="ffr-module-lbl">{{ 'My Orders' if lang == 'en' else 'எனது ஆர்டர்கள்' }}</span>
+      </a>
+      <a href="#postRequirementSection" onclick="var b=document.querySelector('[data-buyer-tab=&quot;requirements&quot;]'); if(b){b.click(); return false;}" class="ffr-module-tile accent-blue">
+        <span class="ffr-module-ico">➕</span>
+        <span class="ffr-module-lbl">{{ '+ Requirement' if lang == 'en' else '+ தேவை பதிவிடு' }}</span>
+      </a>
+      <a href="{{ url_for('find_sellers') }}" class="ffr-module-tile accent-green">
+        <span class="ffr-module-ico">🤝</span>
+        <span class="ffr-module-lbl">{{ 'Meet Farmers' if lang == 'en' else 'நேரடி சந்திப்பு' }}</span>
+      </a>
+    </div>
+  </section>
+
   
   <!-- Platform Announcements & Weather Alert Broadcasts -->
   {% if active_broadcasts %}

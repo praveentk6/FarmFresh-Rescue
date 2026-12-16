@@ -281,28 +281,49 @@ export default function SellerDashboardScreen({ navigation }) {
           </View>
         </View>
 
-        {/* Farmer Modules Grid (All 6 Modules from Farmer Navbar) */}
+        {/* Symmetrical 3x2 Farmer Modules Grid */}
         <View style={styles.moduleGrid}>
           <TouchableOpacity style={[styles.moduleTile, { backgroundColor: COLORS.primarySoft, borderColor: COLORS.primaryBorder }]} onPress={openAddModal}>
-            <Text style={[styles.moduleText, { color: COLORS.primaryDeep }]}>➕ {lang === 'ta' ? 'விளைபொருள் சேர்' : '+ List Produce'}</Text>
+            <Text style={styles.moduleIco}>➕</Text>
+            <Text style={[styles.moduleText, { color: COLORS.primaryDeep }]} numberOfLines={2}>
+              {lang === 'ta' ? 'பொருள் சேர்' : '+ List Produce'}
+            </Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.moduleTile} onPress={() => setTab('orders')}>
-            <Text style={styles.moduleText}>📦 {lang === 'ta' ? 'ஆர்டர்கள்' : 'My Orders / Enquiries'}</Text>
+            {orders.length > 0 && (
+              <View style={styles.tileBadge}><Text style={styles.tileBadgeText}>{orders.length}</Text></View>
+            )}
+            <Text style={styles.moduleIco}>📦</Text>
+            <Text style={styles.moduleText} numberOfLines={2}>
+              {lang === 'ta' ? 'ஆர்டர்கள்' : 'My Orders'}
+            </Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.moduleTile} onPress={() => navigation?.navigate('FindBuyers')}>
-            <Text style={styles.moduleText}>👥 {lang === 'ta' ? 'வாங்குபவர்கள்' : 'Find Buyers'}</Text>
+            <Text style={styles.moduleIco}>👥</Text>
+            <Text style={styles.moduleText} numberOfLines={2}>
+              {lang === 'ta' ? 'வாங்குபவர்கள்' : 'Find Buyers'}
+            </Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.moduleTile} onPress={() => navigation?.navigate('MandiRates')}>
-            <Text style={styles.moduleText}>💹 {lang === 'ta' ? 'சந்தை விலை' : 'Mandi Rates'}</Text>
+            <Text style={styles.moduleIco}>💹</Text>
+            <Text style={styles.moduleText} numberOfLines={2}>
+              {lang === 'ta' ? 'சந்தை விலை' : 'Mandi Rates'}
+            </Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.moduleTile} onPress={() => navigation?.navigate('DemandTrends')}>
-            <Text style={styles.moduleText}>📈 {lang === 'ta' ? 'தேவை கணிப்பு' : 'Demand Trends'}</Text>
+            <Text style={styles.moduleIco}>📈</Text>
+            <Text style={styles.moduleText} numberOfLines={2}>
+              {lang === 'ta' ? 'தேவை கணிப்பு' : 'Demand Trends'}
+            </Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.moduleTile, { backgroundColor: '#ecfdf5', borderColor: '#6ee7b7' }]}
             onPress={() => navigation?.navigate('MeetAndSell')}
           >
-            <Text style={[styles.moduleText, { color: '#065f46' }]}>🤝 {lang === 'ta' ? 'நேரடி விற்பனை' : 'Meet & Sell'}</Text>
+            <Text style={styles.moduleIco}>🤝</Text>
+            <Text style={[styles.moduleText, { color: '#065f46' }]} numberOfLines={2}>
+              {lang === 'ta' ? 'நேரடி விற்பனை' : 'Meet & Sell'}
+            </Text>
           </TouchableOpacity>
         </View>
 
@@ -690,13 +711,29 @@ const styles = StyleSheet.create({
   },
   bellBadgeText: { color: '#fff', fontSize: 9, fontWeight: '900' },
   moduleGrid: {
-    flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 6, marginTop: 10,
+    flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8, marginTop: 10,
   },
   moduleTile: {
-    width: '48.5%', backgroundColor: '#f8fafc', borderWidth: 1, borderColor: COLORS.border,
-    paddingVertical: 8, paddingHorizontal: 10, borderRadius: 10, alignItems: 'center',
+    position: 'relative',
+    width: '31.5%',
+    minHeight: 70,
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
   },
-  moduleText: { fontSize: 11, fontWeight: '800', color: COLORS.text },
+  moduleIco: { fontSize: 20, lineHeight: 22 },
+  moduleText: { fontSize: 10.5, fontWeight: '800', color: COLORS.text, textAlign: 'center', lineHeight: 13 },
+  tileBadge: {
+    position: 'absolute', top: 4, right: 5, backgroundColor: '#0f172a',
+    minWidth: 18, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4,
+  },
+  tileBadgeText: { color: '#fff', fontSize: 9, fontWeight: '900' },
   kpiRow: { flexDirection: 'row', gap: 8, marginVertical: 12 },
   kpi: { flex: 1, backgroundColor: '#f8fafc', borderRadius: 10, padding: 8, alignItems: 'center', borderWidth: 1, borderColor: COLORS.border },
   kpiVal: { fontSize: 16, fontWeight: '900', color: COLORS.text },
