@@ -5,11 +5,13 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiRequest, resolveImageUrl } from '../config/api';
+import { useLanguage } from '../context/LanguageContext';
 import { COLORS, SHADOW } from '../theme/theme';
 
 const CATS = ['All', 'Fresh Vegetables', 'Fresh Fruits', 'Other Farm Products'];
 
 export default function RescueMarketScreen({ navigation }) {
+  const { tr } = useLanguage();
   const [products, setProducts] = useState([]);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
@@ -56,8 +58,10 @@ export default function RescueMarketScreen({ navigation }) {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
-        <Text style={styles.title}>🛒 Rescue Market</Text>
-        <Text style={styles.sub}>Discounted surplus harvests directly from Tamil Nadu farms — up to 50% off mandi rates.</Text>
+        <Text style={styles.title}>🛒 {tr('Rescue Market', 'மீட்பு சந்தை')}</Text>
+        <Text style={styles.sub}>
+          {tr('Discounted surplus harvests directly from Tamil Nadu farms — up to 50% off mandi rates.', 'தமிழ்நாடு பண்ணைகளிலிருந்து 50% வரை தள்ளுபடியில் நேரடி விளைபொருட்கள்.')}
+        </Text>
         <TextInput
           style={styles.search}
           placeholder="Search tomatoes, onions, mango, coconut..."
@@ -121,7 +125,12 @@ export default function RescueMarketScreen({ navigation }) {
                   urgency_level: 'Urgent Sale',
                 };
                 return (
-                  <View key={p.id} style={[styles.card, SHADOW]}>
+                  <TouchableOpacity
+                    key={p.id}
+                    style={[styles.card, SHADOW]}
+                    activeOpacity={0.9}
+                    onPress={() => navigation.navigate('RescueProductDetail', { productId: p.id, initialProduct: p })}
+                  >
                     <View style={{ position: 'relative' }}>
                       {!!imgUri && <Image source={{ uri: imgUri }} style={styles.img} />}
                       {Number(p.discount_percent || 0) > 0 && (
@@ -147,7 +156,7 @@ export default function RescueMarketScreen({ navigation }) {
                         <Text style={styles.orderBtnText}>⚡ Order Now</Text>
                       </TouchableOpacity>
                     </View>
-                  </View>
+                  </TouchableOpacity>
                 );
               })}
             </View>

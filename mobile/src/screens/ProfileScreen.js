@@ -4,19 +4,21 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import {
   apiRequest, getApiBaseUrl, setApiBaseUrl, RENDER_API_URL, LOCAL_ANDROID_EMULATOR_URL,
 } from '../config/api';
 import { COLORS, SHADOW } from '../theme/theme';
 
-export default function ProfileScreen() {
+export default function ProfileScreen({ navigation }) {
   const { user, logout } = useAuth();
+  const { lang, toggleLang, tr } = useLanguage();
   const [serverUrl, setServerUrl] = useState(getApiBaseUrl());
   const [prices, setPrices] = useState([]);
 
   useEffect(() => {
     apiRequest('/api/mobile/market-prices')
-      .then((res) => setPrices((res.prices || []).slice(0, 8)))
+      .then((res) => setPrices((res.prices || []).slice(0, 6)))
       .catch(() => {});
   }, [serverUrl]);
 
@@ -44,12 +46,45 @@ export default function ProfileScreen() {
                   : '🛒 Registered Buyer'}
             </Text>
           </View>
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+            <TouchableOpacity style={styles.actionPill} onPress={() => navigation.navigate('EditProfile')}>
+              <Text style={styles.actionPillText}>✏️ {tr('Edit Profile', 'சுயவிவரம் திருத்து')}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.actionPill} onPress={toggleLang}>
+              <Text style={styles.actionPillText}>🌐 {lang === 'en' ? 'EN → தமிழ்' : 'தமிழ் → EN'}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Quick App Modules & Tools */}
+        <View style={[styles.card, SHADOW]}>
+          <Text style={styles.cardTitle}>🧰 {tr('Platform Tools & Pages', 'தளக் கருவிகள்')}</Text>
+          {[
+            { label: '💬 Messages & Chat', screen: 'Chat' },
+            { label: '🔔 Notifications Center', screen: 'Notifications' },
+            { label: '🤖 FarmFresh AI Assistant', screen: 'AiAssistant' },
+            { label: '🎙️ Voice Assistant (EN / தமிழ்)', screen: 'VoiceAssistant' },
+            { label: '🔬 AI Produce Quality Grading', screen: 'QualityGrading' },
+            { label: '🗺️ Tamil Nadu Live Harvest Map', screen: 'LiveMap' },
+            { label: '🌦️ Agro-Weather Alerts', screen: 'WeatherAlerts' },
+            { label: 'ℹ️ About FarmFresh Rescue', screen: 'About' },
+          ].map((item) => (
+            <TouchableOpacity key={item.screen} style={styles.menuRow} onPress={() => navigation.navigate(item.screen)}>
+              <Text style={styles.menuLabel}>{item.label}</Text>
+              <Text style={styles.menuArrow}>→</Text>
+            </TouchableOpacity>
+          ))}
         </View>
 
         {/* Live Tamil Nadu Mandi Prices Peek */}
         {prices.length > 0 && (
           <View style={[styles.card, SHADOW]}>
-            <Text style={styles.cardTitle}>📊 Live Tamil Nadu Mandi Rates</Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <Text style={[styles.cardTitle, { marginBottom: 0 }]}>📊 Live Tamil Nadu Mandi Rates</Text>
+              <TouchableOpacity onPress={() => navigation.navigate('MandiRates')}>
+                <Text style={{ fontSize: 12, fontWeight: '800', color: COLORS.primary }}>View All →</Text>
+              </TouchableOpacity>
+            </View>
             {prices.map((p, idx) => (
               <View key={p.id || idx} style={styles.priceRow}>
                 <Text style={{ fontWeight: '700', color: COLORS.text, fontSize: 13 }}>{p.crop_name}</Text>
@@ -61,7 +96,7 @@ export default function ProfileScreen() {
           </View>
         )}
 
-        {/* Backend Server Switcher (Render Live vs Local Flask) */}
+        {/* Backend Server Switcher */}
         <View style={[styles.card, SHADOW]}>
           <Text style={styles.cardTitle}>🔌 Backend API Server</Text>
           <Text style={{ fontSize: 12, color: COLORS.textMuted, marginBottom: 10 }}>
@@ -113,11 +148,22 @@ const styles = StyleSheet.create({
     borderColor: COLORS.primaryBorder, paddingHorizontal: 14, paddingVertical: 5, borderRadius: 999,
   },
   roleText: { fontSize: 12, fontWeight: '800', color: COLORS.primaryDeep },
+  actionPill: {
+    backgroundColor: '#f1f5f9', borderWidth: 1, borderColor: COLORS.border,
+    paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999,
+  },
+  actionPillText: { fontSize: 12, fontWeight: '800', color: COLORS.text },
   card: {
     backgroundColor: '#fff', borderRadius: 16, padding: 16,
     borderWidth: 1, borderColor: COLORS.border, marginBottom: 14,
   },
   cardTitle: { fontSize: 15, fontWeight: '800', color: COLORS.text, marginBottom: 8 },
+  menuRow: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    paddingVertical: 11, borderBottomWidth: 1, borderColor: '#f1f5f9',
+  },
+  menuLabel: { fontSize: 13.5, fontWeight: '700', color: COLORS.text },
+  menuArrow: { fontSize: 14, fontWeight: '800', color: COLORS.primary },
   priceRow: {
     flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 7,
     borderBottomWidth: 1, borderColor: '#f1f5f9',

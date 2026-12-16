@@ -5,16 +5,30 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { apiRequest } from '../config/api';
 import { COLORS, SHADOW } from '../theme/theme';
 
+const BUYER_TYPES = [
+  'Vegetable Shops',
+  'Supermarkets',
+  'Hotels and Restaurants',
+  'Wholesalers',
+  'Food Processing Companies',
+  'Individual Consumers',
+];
+
 export default function RegisterScreen({ route, navigation }) {
   const { register } = useAuth();
+  const { tr } = useLanguage();
   const [role, setRole] = useState(route?.params?.initialRole || 'buyer');
+  const [userType, setUserType] = useState('Supermarkets');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const [location, setLocation] = useState('');
   const [district, setDistrict] = useState('Coimbatore');
+  const [pinCode, setPinCode] = useState('');
   const [password, setPassword] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [otpSent, setOtpSent] = useState(false);
@@ -33,7 +47,7 @@ export default function RegisterScreen({ route, navigation }) {
         body: { email: email.trim().toLowerCase(), name: name.trim() || 'Member' },
       });
       setOtpSent(true);
-      const hint = res.debug_otp ? `\n(Dev OTP: ${res.debug_otp})` : '';
+      const hint = res.otp_code ? `\n(Fallback OTP: ${res.otp_code})` : '';
       Alert.alert('OTP Sent', (res.message || 'Check your email for the 6-digit OTP.') + hint);
     } catch (err) {
       Alert.alert('OTP Error', err.message);
@@ -51,7 +65,7 @@ export default function RegisterScreen({ route, navigation }) {
     try {
       await apiRequest('/api/auth/verify-registration-otp', {
         method: 'POST',
-        body: { email: email.trim().toLowerCase(), otp: otpCode.trim() },
+        body: { email: email.trim().toLowerCase(), otp_code: otpCode.trim() },
       });
       setOtpVerified(true);
       Alert.alert('Verified!', 'Your email is verified. You can now finish registration.');
@@ -78,7 +92,9 @@ export default function RegisterScreen({ route, navigation }) {
         email: email.trim().toLowerCase(),
         phone: phone.trim(),
         district: district.trim() || 'Coimbatore',
-        location: district.trim() || 'Tamil Nadu',
+        location: location.trim() || district.trim() || 'Tamil Nadu',
+        pin_code: pinCode.trim() || '641001',
+        user_type: role === 'buyer' ? userType : 'Farmer',
         password,
         confirm_password: password,
         otp_code: otpCode.trim(),
@@ -96,8 +112,8 @@ export default function RegisterScreen({ route, navigation }) {
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        <Text style={styles.title}>Create FarmFresh Account</Text>
-        <Text style={styles.subtitle}>Join Tamil Nadu's direct zero-waste produce network</Text>
+        <Text style={styles.title}>{tr('Create FarmFresh Account', 'புதிய FarmFresh கணக்கு தொடங்கு')}</Text>
+        <Text style={styles.subtitle}>{tr("Join Tamil Nadu's direct zero-waste produce network", 'தமிழ்நாட்டின் நேரடி வீணாக்குதல் இல்லா விளைபொருள் சந்தையில் இணையுங்கள்')}</Text>
 
         <View style={[styles.card, SHADOW]}>
           <View style={styles.tabRow}>
@@ -152,11 +168,42 @@ export default function RegisterScreen({ route, navigation }) {
             </View>
           )}
 
+          {!isFarmer && (
+            <>
+              <Text style={styles.label}>Buyer / Business Type *</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }} contentContainerStyle={{ gap: 6 }}>
+                {BUYER_TYPES.map((bt) => (
+                  <TouchableOpacity
+                    key={bt}
+                    style={[
+                      { paddingHorizontal: 11, paddingVertical: 7, borderRadius: 999, backgroundColor: '#f1f5f9', borderWidth: 1, borderColor: COLORS.border },
+                      userType === bt && { backgroundColor: COLORS.buyerBlue, borderColor: COLORS.buyerBlue },
+                    ]}
+                    onPress={() => setUserType(bt)}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: userType === bt ? '#fff' : COLORS.textSecondary }}>{bt}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </>
+          )}
+
           <Text style={styles.label}>Mobile Number (10 digits) *</Text>
           <TextInput style={styles.input} placeholder="Enter 10-digit mobile number" keyboardType="phone-pad" value={phone} onChangeText={setPhone} />
 
-          <Text style={styles.label}>District (Tamil Nadu) *</Text>
-          <TextInput style={styles.input} placeholder="e.g. Coimbatore, Madurai, Salem" value={district} onChangeText={setDistrict} />
+          <Text style={styles.label}>Village / Town / Address</Text>
+          <TextInput style={styles.input} placeholder="e.g. Pollachi, Gandhipuram" value={location} onChangeText={setLocation} />
+
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.label}>District (Tamil Nadu) *</Text>
+              <TextInput style={styles.input} placeholder="e.g. Coimbatore" value={district} onChangeText={setDistrict} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.label}>PIN Code</Text>
+              <TextInput style={styles.input} placeholder="641001" keyboardType="number-pad" value={pinCode} onChangeText={setPinCode} />
+            </View>
+          </View>
 
           <Text style={styles.label}>Password *</Text>
           <TextInput style={styles.input} placeholder="Minimum 6 characters" secureTextEntry value={password} onChangeText={setPassword} />

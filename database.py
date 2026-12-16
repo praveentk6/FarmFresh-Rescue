@@ -883,19 +883,27 @@ def init_db():
 
 def create_notification(user_id, title, message, notif_type='info', link=None):
     """Helper to store an in-app notification for a user."""
+    allowed_types = ('info', 'order', 'urgent_risk', 'status_change', 'alert')
+    safe_type = notif_type if notif_type in allowed_types else 'info'
+    conn = None
     try:
         conn = get_db()
         cursor = conn.cursor()
         cursor.execute('''
             INSERT INTO notifications (user_id, title, message, type, link)
             VALUES (?, ?, ?, ?, ?)
-        ''', (user_id, title, message, notif_type, link))
+        ''', (user_id, title, message, safe_type, link))
         conn.commit()
-        conn.close()
         return True
     except Exception as e:
         print(f"Error creating notification: {e}")
         return False
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
 def get_unread_notifications_count(user_id):
     """Return count of unread notifications for user."""

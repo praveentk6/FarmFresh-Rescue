@@ -1,18 +1,26 @@
 import React, { useEffect, useState } from 'react';
 import {
   View, Text, Image, ScrollView, TouchableOpacity, StyleSheet,
-  ActivityIndicator, Linking,
+  ActivityIndicator, Linking, Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiRequest, resolveImageUrl } from '../config/api';
+import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { COLORS, SHADOW } from '../theme/theme';
 
 export default function ProductDetailScreen({ route, navigation }) {
   const { listingId, initialItem } = route.params;
+  const { user } = useAuth();
+  const { tr } = useLanguage();
   const [listing, setListing] = useState(initialItem || null);
   const [reviews, setReviews] = useState([]);
   const [ratingSummary, setRatingSummary] = useState(null);
+  const [isFavorited, setIsFavorited] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [matchedBuyers, setMatchedBuyers] = useState([]);
+  const [matchBusy, setMatchBusy] = useState(false);
+  const [notifiedIds, setNotifiedIds] = useState({});
 
   useEffect(() => {
     (async () => {
@@ -21,6 +29,7 @@ export default function ProductDetailScreen({ route, navigation }) {
         if (res.listing) setListing(res.listing);
         setReviews(res.reviews || []);
         setRatingSummary(res.rating_summary || null);
+        setIsFavorited(Boolean(res.is_favorited));
       } catch (_) {
         // Keep initialItem fallback
       } finally {
@@ -28,6 +37,47 @@ export default function ProductDetailScreen({ route, navigation }) {
       }
     })();
   }, [listingId]);
+
+  async function toggleFavorite() {
+    if (!listing?.farmer_id) return;
+    try {
+      const res = await apiRequest(`/api/buyer/favorite-farmer/${listing.farmer_id}`, {
+        method: 'POST',
+        body: {},
+      });
+      setIsFavorited(res.favorited ?? !isFavorited);
+    } catch (e) {
+      Alert.alert('Favorite Error', e.message);
+    }
+  }
+
+  async function handleMatchBuyers() {
+    setMatchBusy(true);
+    try {
+      const res = await apiRequest(`/api/ai/match-buyers/${listingId}`);
+      setMatchedBuyers(res.matches || []);
+      if (!res.matches || res.matches.length === 0) {
+        Alert.alert('AI Buyer Match', 'No matching buyers found right now.');
+      }
+    } catch (e) {
+      Alert.alert('Match Error', e.message);
+    } finally {
+      setMatchBusy(false);
+    }
+  }
+
+  async function handleNotifyBuyer(buyerId) {
+    try {
+      const res = await apiRequest('/api/ai/notify-buyer', {
+        method: 'POST',
+        body: { listing_id: listingId, buyer_id: buyerId },
+      });
+      setNotifiedIds((prev) => ({ ...prev, [buyerId]: true }));
+      Alert.alert('Alert Sent', res.message || 'Buyer notified!');
+    } catch (e) {
+      Alert.alert('Notify Error', e.message);
+    }
+  }
 
   if (!listing) {
     return (
@@ -75,6 +125,17 @@ export default function ProductDetailScreen({ route, navigation }) {
               {orig > price && <Text style={styles.orig}>₹{orig.toFixed(0)}</Text>}
             </View>
             <Text style={styles.harvestDate}>🌾 Harvested: {listing.harvest_date || 'Fresh'}</Text>
+            <TouchableOpacity
+              style={{
+                marginTop: 10, backgroundColor: '#fff', borderWidth: 1, borderColor: COLORS.primaryBorder,
+                borderRadius: 10, paddingVertical: 8, alignItems: 'center',
+              }}
+              onPress={() => navigation.navigate('TracePassport', { listingId: listing.id })}
+            >
+              <Text style={{ color: COLORS.primaryDeep, fontWeight: '800', fontSize: 12 }}>
+                🔖 View Produce Trace Passport &amp; QR
+              </Text>
+            </TouchableOpacity>
           </View>
 
           {!!listing.description && (
@@ -87,15 +148,18 @@ export default function ProductDetailScreen({ route, navigation }) {
           {/* Seller / Farmer Trust Card */}
           <View style={[styles.card, SHADOW]}>
             <View style={styles.rowBetween}>
-              <View>
-                <Text style={styles.cardTitle}>👨‍🌾 {listing.farmer_name}</Text>
+              <TouchableOpacity
+                style={{ flex: 1 }}
+                onPress={() => listing.farmer_id && navigation.navigate('SellerProfile', { sellerId: listing.farmer_id })}
+              >
+                <Text style={styles.cardTitle}>👨‍🌾 {listing.farmer_name} →</Text>
                 <Text style={{ fontSize: 12, color: COLORS.textMuted, marginTop: 2 }}>
-                  ★ {Number(listing.seller_rating || 4.8).toFixed(1)} ({listing.total_reviews || reviews.length} reviews)
+                  ★ {Number(listing.seller_rating || 4.8).toFixed(1)} ({listing.total_reviews || reviews.length} reviews) &bull; Tap for Storefront
                 </Text>
-              </View>
+              </TouchableOpacity>
               {listing.is_verified_seller ? (
                 <View style={styles.verifiedBadge}>
-                  <Text style={styles.verifiedText}>✓ Verified Seller</Text>
+                  <Text style={styles.verifiedText}>✓ Verified</Text>
                 </View>
               ) : null}
             </View>
@@ -103,18 +167,80 @@ export default function ProductDetailScreen({ route, navigation }) {
             <View style={styles.contactRow}>
               <TouchableOpacity
                 style={styles.waBtn}
+                onPress={() => navigation.navigate('Chat', { recipientId: listing.farmer_id, recipientName: listing.farmer_name, listingId: listing.id })}
+              >
+                <Text style={styles.waBtnText}>💬 In-App Chat</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.waBtn, { backgroundColor: '#15803d' }]}
                 onPress={() => Linking.openURL(`https://wa.me/91${phoneClean}?text=${encodeURIComponent(`Vanakkam ${listing.farmer_name}, I am interested in ${listing.crop_name} on FarmFresh Rescue.`)}`)}
               >
-                <Text style={styles.waBtnText}>💬 WhatsApp</Text>
+                <Text style={styles.waBtnText}>WhatsApp</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.callBtn}
                 onPress={() => Linking.openURL(`tel:${listing.farmer_phone}`)}
               >
-                <Text style={styles.callBtnText}>📞 Call Farmer</Text>
+                <Text style={styles.callBtnText}>📞 Call</Text>
               </TouchableOpacity>
             </View>
+            {user?.role === 'buyer' && (
+              <TouchableOpacity
+                style={{
+                  marginTop: 10, paddingVertical: 8, borderRadius: 10, alignItems: 'center',
+                  backgroundColor: isFavorited ? '#ffe4e6' : '#f8fafc',
+                  borderWidth: 1, borderColor: isFavorited ? '#fda4af' : COLORS.border,
+                }}
+                onPress={toggleFavorite}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '800', color: isFavorited ? '#be123c' : COLORS.textSecondary }}>
+                  {isFavorited ? '❤️ Saved in Favorite Farmers' : '🤍 Add to Favorite Farmers'}
+                </Text>
+              </TouchableOpacity>
+            )}
           </View>
+
+          {/* AI Smart Buyer Match (for Farmers / Admins) */}
+          {(user?.role === 'farmer' || user?.role === 'admin') && (
+            <View style={[styles.card, SHADOW, { borderColor: COLORS.buyerBorder, backgroundColor: COLORS.buyerSoft }]}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.cardTitle}>🤖 AI Smart Buyer Matching</Text>
+                <TouchableOpacity
+                  style={{ backgroundColor: COLORS.buyerBlue, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 }}
+                  onPress={handleMatchBuyers}
+                  disabled={matchBusy}
+                >
+                  <Text style={{ color: '#fff', fontSize: 11, fontWeight: '800' }}>
+                    {matchBusy ? 'Matching...' : 'Find Buyers ✨'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+              {matchedBuyers.length > 0 && matchedBuyers.map((mb, idx) => (
+                <View key={mb.buyer_id || mb.id || idx} style={{ marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderColor: COLORS.buyerBorder, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <View style={{ flex: 1, marginRight: 8 }}>
+                    <Text style={{ fontWeight: '800', color: COLORS.text, fontSize: 13 }}>
+                      {mb.name || mb.buyer_name} ({mb.match_score ? `${mb.match_score}% match` : mb.district})
+                    </Text>
+                    <Text style={{ fontSize: 11.5, color: COLORS.textSecondary }}>
+                      {mb.reason || mb.business_type || mb.district}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    style={{
+                      backgroundColor: notifiedIds[mb.buyer_id || mb.id] ? COLORS.primaryDeep : COLORS.primary,
+                      paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8,
+                    }}
+                    onPress={() => handleNotifyBuyer(mb.buyer_id || mb.id)}
+                    disabled={Boolean(notifiedIds[mb.buyer_id || mb.id])}
+                  >
+                    <Text style={{ color: '#fff', fontSize: 11, fontWeight: '800' }}>
+                      {notifiedIds[mb.buyer_id || mb.id] ? '✓ Sent' : '🔔 Notify'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+          )}
 
           {/* Customer Reviews Section */}
           <View style={styles.card}>
@@ -169,7 +295,7 @@ export default function ProductDetailScreen({ route, navigation }) {
           style={styles.buyBtn}
           onPress={() => navigation.navigate('Checkout', { listing })}
         >
-          <Text style={styles.buyBtnText}>🛒 Order & Pay (UPI QR / COD)</Text>
+          <Text style={styles.buyBtnText}>🛒 {tr('Order & Pay (UPI QR / COD)', 'ஆர்டர் & பணம் செலுத்து')}</Text>
         </TouchableOpacity>
       </View>
     </SafeAreaView>

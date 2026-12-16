@@ -1,5 +1,7 @@
 import os
 import re
+import uuid
+import base64
 import sqlite3
 import json
 from datetime import datetime, date, timedelta
@@ -174,6 +176,36 @@ def validate_and_save_image(file_storage):
         return unique_name
     except Exception as e:
         app.logger.error(f"Image upload validation error: {e}")
+        return None
+
+
+def save_base64_image(data_uri, folder=None, prefix='mobile'):
+    """Decode and validate a base64 image string from mobile clients."""
+    if not data_uri or not isinstance(data_uri, str):
+        return None
+    try:
+        raw = data_uri.strip()
+        if ',' in raw and raw.startswith('data:'):
+            raw = raw.split(',', 1)[1]
+        raw_bytes = base64.b64decode(raw, validate=False)
+        if not raw_bytes or len(raw_bytes) > MAX_FILE_SIZE:
+            return None
+        img = Image.open(io.BytesIO(raw_bytes))
+        img.verify()
+        img = Image.open(io.BytesIO(raw_bytes))
+        if img.mode in ("RGBA", "P", "LA"):
+            img = img.convert("RGB")
+        max_dim = 1200
+        if img.width > max_dim or img.height > max_dim:
+            img.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
+        dest_dir = folder or app.config['UPLOAD_FOLDER']
+        os.makedirs(dest_dir, exist_ok=True)
+        unique_name = f"{prefix}_{int(datetime.now().timestamp())}_{uuid.uuid4().hex[:8]}.jpg"
+        target_path = os.path.join(dest_dir, unique_name)
+        img.save(target_path, format='JPEG', optimize=True, quality=85)
+        return unique_name
+    except Exception as e:
+        app.logger.error(f"Base64 image save error: {e}")
         return None
 
 # ==========================================
@@ -2453,17 +2485,39 @@ def quality_grading():
 
 @app.route('/api/ai/grade-produce', methods=['POST'])
 def api_grade_produce():
-    if 'photo' not in request.files:
-        return jsonify({'error': 'Photo file is required'}), 400
-    file = request.files['photo']
-    crop_name = request.form.get('crop_name', 'Produce').strip()
-    saved_name = validate_and_save_image(file)
+    saved_name = None
+    if 'photo' in request.files:
+        file = request.files['photo']
+        crop_name = request.form.get('crop_name', 'Produce').strip() or 'Produce'
+        saved_name = validate_and_save_image(file)
+    else:
+        data = request.get_json(silent=True) or {}
+        crop_name = (data.get('crop_name') or 'Produce').strip() or 'Produce'
+        image_base64 = data.get('image_base64') or data.get('photo_base64')
+        if not image_base64:
+            return jsonify({'error': 'Photo file or image_base64 is required'}), 400
+        saved_name = save_base64_image(image_base64, prefix='grade')
+
     if not saved_name:
-        return jsonify({'error': 'Invalid image format'}), 400
-        
+        return jsonify({'error': 'Invalid image format or file too large (max 3MB)'}), 400
+
     img_path = os.path.join(app.config['UPLOAD_FOLDER'], saved_name)
     grading = grade_produce_quality(img_path, crop_name)
     grading['photo_filename'] = saved_name
+    grading['photo_url'] = f"{_mobile_base_url()}/static/uploads/{saved_name}"
+
+    if g.user and g.user['role'] == 'farmer':
+        try:
+            save_quality_inspection(
+                g.user['id'], crop_name, saved_name,
+                grading['quality_grade'], grading['confidence'],
+                grading.get('color_score'), grading.get('defect_score'),
+                grading.get('freshness_assessment'),
+                json.dumps(grading.get('target_buyers', [])),
+                source=grading.get('source', 'AI Visual Inspection')
+            )
+        except Exception:
+            pass
     return jsonify(grading)
 
 # 7. AI Demand Prediction Page & API
@@ -2505,7 +2559,8 @@ def track_order(order_id):
         conn.close()
         flash("Order not found.", "danger")
         return redirect(url_for('index'))
-        
+
+    order = dict(order)
     is_farmer = (order['farmer_id'] == g.user['id'])
     is_buyer = (order['buyer_id'] == g.user['id'] or order['buyer_email'] == g.user['email'])
     is_admin = (g.user['role'] == 'admin')
@@ -2515,6 +2570,15 @@ def track_order(order_id):
         return redirect(url_for('index'))
 
     # Calculate coordinates
+    if not order.get('handover_otp') or not order.get('handover_qr_token'):
+        import random as _rnd
+        new_otp = order.get('handover_otp') or f"{_rnd.randint(100000, 999999)}"
+        new_qr = order.get('handover_qr_token') or str(uuid.uuid4())
+        cursor.execute("UPDATE enquiries SET handover_otp = ?, handover_qr_token = ? WHERE id = ?", (new_otp, new_qr, order_id))
+        conn.commit()
+        order['handover_otp'] = new_otp
+        order['handover_qr_token'] = new_qr
+
     f_lat, f_lng, f_hub = get_coordinates_for_location(order['farm_village'], order['farm_district'])
     b_district = order['farm_district']
     cursor.execute("SELECT location FROM users WHERE id = ?", (order['buyer_id'],))
@@ -6525,6 +6589,16 @@ def admin_review_verification_route(verification_id):
 # Buyer Reviews and Rating System Routes
 # ==========================================
 
+def _safe_cast(data, key, cast=int, default=None):
+    val = data.get(key)
+    if val in (None, ''):
+        return default
+    try:
+        return cast(val)
+    except (ValueError, TypeError):
+        return default
+
+
 @app.route('/api/reviews/submit', methods=['POST'])
 @app.route('/buyer/reviews/submit', methods=['POST'])
 @login_required
@@ -6532,27 +6606,22 @@ def admin_review_verification_route(verification_id):
 def submit_review_route():
     """Buyer submits rating and review for a delivered order, completed direct meeting, or sale, or updates an existing review."""
     data = request.get_json(silent=True) or request.form
-    review_id = data.get('review_id')
-    if review_id:
-        try:
-            review_id = int(review_id)
-        except (ValueError, TypeError):
-            review_id = None
+    review_id = _safe_cast(data, 'review_id', int)
 
-    order_id = data.get('order_id', type=int)
-    farmer_id = data.get('farmer_id', type=int)
-    meeting_id = data.get('meeting_id', type=int)
-    transaction_id = data.get('transaction_id', type=int)
-    product_id = data.get('product_id', type=int)
+    order_id = _safe_cast(data, 'order_id', int)
+    farmer_id = _safe_cast(data, 'farmer_id', int)
+    meeting_id = _safe_cast(data, 'meeting_id', int)
+    transaction_id = _safe_cast(data, 'transaction_id', int)
+    product_id = _safe_cast(data, 'product_id', int)
     review_title = (data.get('review_title') or '').strip()
-    rating = data.get('rating', type=float) or 5.0
+    rating = _safe_cast(data, 'rating', float, 5.0)
     comment = (data.get('comment') or '').strip()
-    quality_rating = data.get('quality_rating', type=float) or rating
-    freshness_rating = data.get('freshness_rating', type=float) or rating
-    delivery_rating = data.get('delivery_rating', type=float) or freshness_rating or rating
-    communication_rating = data.get('communication_rating', type=float) or rating
-    price_rating = data.get('price_rating', type=float) or rating
-    overall_rating = data.get('overall_rating', type=float) or rating
+    quality_rating = _safe_cast(data, 'quality_rating', float, rating)
+    freshness_rating = _safe_cast(data, 'freshness_rating', float, rating)
+    delivery_rating = _safe_cast(data, 'delivery_rating', float) or freshness_rating or rating
+    communication_rating = _safe_cast(data, 'communication_rating', float, rating)
+    price_rating = _safe_cast(data, 'price_rating', float, rating)
+    overall_rating = _safe_cast(data, 'overall_rating', float, rating)
 
     # Optional uploaded produce photo
     review_photo = None
@@ -6639,15 +6708,15 @@ def submit_review_route():
 def edit_review_route(review_id):
     """Buyer updates/edits an existing submitted review."""
     data = request.get_json(silent=True) or request.form
-    rating = data.get('rating', type=float) or 5.0
+    rating = _safe_cast(data, 'rating', float, 5.0)
     review_title = (data.get('review_title') or '').strip()
     comment = (data.get('comment') or '').strip()
-    quality_rating = data.get('quality_rating', type=float) or rating
-    freshness_rating = data.get('freshness_rating', type=float) or rating
-    delivery_rating = data.get('delivery_rating', type=float) or freshness_rating or rating
-    communication_rating = data.get('communication_rating', type=float) or rating
-    price_rating = data.get('price_rating', type=float) or rating
-    overall_rating = data.get('overall_rating', type=float) or rating
+    quality_rating = _safe_cast(data, 'quality_rating', float, rating)
+    freshness_rating = _safe_cast(data, 'freshness_rating', float, rating)
+    delivery_rating = _safe_cast(data, 'delivery_rating', float) or freshness_rating or rating
+    communication_rating = _safe_cast(data, 'communication_rating', float, rating)
+    price_rating = _safe_cast(data, 'price_rating', float, rating)
+    overall_rating = _safe_cast(data, 'overall_rating', float, rating)
 
     review_photo = None
     if 'review_photo' in request.files and request.files['review_photo'].filename:
@@ -6922,6 +6991,11 @@ def api_mobile_home():
     fresh_items = [_serialize_mobile_listing(r) for r in cursor.fetchall()]
     conn.close()
 
+    try:
+        announcements = [dict(a) for a in get_active_broadcast_announcements()]
+    except Exception:
+        announcements = []
+
     return jsonify({
         'success': True,
         'stats': {
@@ -6932,6 +7006,7 @@ def api_mobile_home():
         },
         'urgent_listings': urgent_items,
         'fresh_listings': fresh_items,
+        'announcements': announcements,
         'districts': TN_DISTRICTS,
         'categories': CROP_CATEGORIES
     }), 200
@@ -7002,6 +7077,43 @@ def api_mobile_rescue_products():
         serialized.append(item)
     return jsonify({'success': True, 'count': len(serialized), 'products': serialized}), 200
 
+
+@app.route('/api/mobile/rescue-product/<int:product_id>', methods=['GET'])
+def api_mobile_rescue_product_detail(product_id):
+    """Detailed Rescue Market product payload with extra photos and verified seller info."""
+    product = get_rescue_product_by_id(product_id)
+    if not product:
+        return jsonify({'success': False, 'error': 'Rescue product not found'}), 404
+    base = _mobile_base_url()
+    item = dict(product)
+    pf = item.get('photo') or resolve_crop_photo(item.get('product_name', ''), item.get('category', ''))
+    item['photo_url'] = pf if pf.startswith(('http://', 'https://')) else f"{base}/static/uploads/{pf}"
+    extras = item.get('additional_photos') or []
+    if isinstance(extras, str):
+        try:
+            extras = json.loads(extras)
+        except Exception:
+            extras = []
+    item['additional_photo_urls'] = [
+        p if str(p).startswith(('http://', 'https://')) else f"{base}/static/uploads/{p}"
+        for p in extras if p
+    ]
+    seller = auth_service.get_user_by_id(item['farmer_id']) if item.get('farmer_id') else None
+    rating_summary = get_farmer_rating_summary(item['farmer_id']) if item.get('farmer_id') else {}
+    return jsonify({
+        'success': True,
+        'product': item,
+        'seller': {
+            'id': seller['id'],
+            'name': seller['name'],
+            'phone': seller.get('phone'),
+            'district': seller.get('district'),
+            'location': seller.get('location'),
+            'is_verified_seller': bool(seller.get('is_verified_seller') or seller.get('verification_status') == 'Verified')
+        } if seller else None,
+        'rating_summary': rating_summary or {}
+    }), 200
+
 @app.route('/api/mobile/listing/<int:listing_id>', methods=['GET'])
 def api_mobile_listing_detail(listing_id):
     """Detailed product payload with seller info, stock, and buyer reviews."""
@@ -7025,9 +7137,11 @@ def api_mobile_listing_detail(listing_id):
     item['available_stock'] = get_available_stock(listing_id)
     reviews = get_product_reviews(crop_name=item['crop_name'], farmer_id=item['farmer_id'])
     rating_summary = get_product_rating_summary(crop_name=item['crop_name'], farmer_id=item['farmer_id'])
+    favorited = bool(g.user and g.user['role'] in ('buyer', 'admin') and is_farmer_favorited(g.user['id'], item['farmer_id']))
     return jsonify({
         'success': True,
         'listing': item,
+        'is_favorited': favorited,
         'reviews': [dict(r) for r in reviews] if reviews else [],
         'rating_summary': rating_summary
     }), 200
@@ -7073,18 +7187,24 @@ def api_mobile_create_order():
     subtotal = round(qty * float(listing['price_per_unit']), 2)
     total_amount = round(subtotal + delivery_charges, 2)
 
+    import random as _rnd
+    order_code = f"ORD-2026-{uuid.uuid4().hex[:6].upper()}"
+    handover_otp = f"{_rnd.randint(100000, 999999)}"
+    handover_qr_token = str(uuid.uuid4())
     cursor.execute("""
         INSERT INTO enquiries (
             listing_id, buyer_id, buyer_name, buyer_phone, buyer_email,
             offered_price, requested_quantity, delivery_preference,
             total_price, delivery_charges, delivery_address, message,
-            status, payment_status, payment_method
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', 'Unpaid', 'Online')
+            status, payment_status, payment_method,
+            order_code, handover_otp, handover_qr_token
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', 'Unpaid', 'Online', ?, ?, ?)
     """, (
         listing['id'], g.user['id'], g.user['name'], g.user.get('phone') or '9876543210',
         g.user['email'], listing['price_per_unit'], qty, delivery_pref,
         subtotal, delivery_charges, delivery_addr,
-        f"Mobile app direct order for {qty} {listing['unit']} of {listing['crop_name']}."
+        f"Mobile app direct order for {qty} {listing['unit']} of {listing['crop_name']}.",
+        order_code, handover_otp, handover_qr_token
     ))
     order_id = cursor.lastrowid
     conn.commit()
@@ -7132,7 +7252,12 @@ def api_mobile_buyer_dashboard():
     meetings = get_buyer_meetings(g.user['id'])
     reschedules = get_reschedule_requests_for_user(g.user['id'], 'buyer')
     reviews = get_buyer_reviews_submitted(g.user['id'])
-    notifications = get_user_notifications(g.user['id'], limit=20)
+    notifications = get_user_notifications(g.user['id'], limit=30)
+    offers = get_buyer_received_offers(g.user['id'])
+    payments = get_buyer_payments(g.user['id'])
+    favorites = get_buyer_favorites(g.user['id'])
+    direct_sales = get_direct_sales_for_user(g.user['id'], 'buyer')
+    unread_count = get_unread_notifications_count(g.user['id'])
 
     return jsonify({
         'success': True,
@@ -7149,13 +7274,19 @@ def api_mobile_buyer_dashboard():
             'total_orders': len(orders),
             'delivered_orders': sum(1 for o in orders if o.get('status') in ('Delivered', 'Completed')),
             'meetings_count': len(meetings),
-            'reviews_count': len(reviews)
+            'reviews_count': len(reviews),
+            'offers_count': len(offers),
+            'unread_notifications': unread_count
         },
         'orders': orders,
         'meetings': [dict(m) for m in meetings],
         'reschedules': [dict(r) for r in reschedules],
         'reviews': [dict(r) for r in reviews],
-        'notifications': [dict(n) for n in notifications]
+        'notifications': [dict(n) for n in notifications],
+        'offers': [dict(o) for o in offers],
+        'payments': [dict(p) for p in payments],
+        'favorites': [dict(f) for f in favorites],
+        'direct_sales': direct_sales
     }), 200
 
 @app.route('/api/mobile/farmer/dashboard', methods=['GET'])
@@ -7184,7 +7315,19 @@ def api_mobile_farmer_dashboard():
     verification = get_seller_verification_by_farmer_id(g.user['id'])
     reviews = get_farmer_reviews(g.user['id'])
     rating_summary = get_farmer_rating_summary(g.user['id'])
-    notifications = get_user_notifications(g.user['id'], limit=20)
+    notifications = get_user_notifications(g.user['id'], limit=30)
+    offers = get_farmer_offers(g.user['id'])
+    rescue_products_raw = get_farmer_rescue_products(g.user['id'])
+    rescue_products = []
+    base = _mobile_base_url()
+    for rp in rescue_products_raw:
+        rpd = dict(rp)
+        pf = rpd.get('photo') or resolve_crop_photo(rpd.get('product_name', ''), rpd.get('category', ''))
+        rpd['photo_url'] = pf if pf.startswith(('http://', 'https://')) else f"{base}/static/uploads/{pf}"
+        rescue_products.append(rpd)
+    direct_sales = get_direct_sales_for_user(g.user['id'], 'farmer')
+    payments = get_farmer_payments(g.user['id'])
+    unread_count = get_unread_notifications_count(g.user['id'])
 
     total_rev = sum(float(o.get('total_price') or 0) for o in orders if o.get('payment_status') == 'Paid' or o.get('status') in ('Delivered', 'Completed'))
 
@@ -7206,7 +7349,8 @@ def api_mobile_farmer_dashboard():
             'total_orders': len(orders),
             'total_revenue': round(total_rev, 2),
             'avg_rating': rating_summary.get('average_rating', 0) if rating_summary else 0,
-            'total_reviews': rating_summary.get('total_reviews', 0) if rating_summary else 0
+            'total_reviews': rating_summary.get('total_reviews', 0) if rating_summary else 0,
+            'unread_notifications': unread_count
         },
         'listings': listings,
         'orders': orders,
@@ -7214,7 +7358,11 @@ def api_mobile_farmer_dashboard():
         'reschedules': [dict(r) for r in reschedules],
         'verification': dict(verification) if verification else None,
         'reviews': [dict(r) for r in reviews],
-        'notifications': [dict(n) for n in notifications]
+        'notifications': [dict(n) for n in notifications],
+        'offers': [dict(o) for o in offers],
+        'rescue_products': rescue_products,
+        'direct_sales': direct_sales,
+        'payments': [dict(p) for p in payments]
     }), 200
 
 @app.route('/api/mobile/farmer/listings', methods=['POST'])
@@ -7244,7 +7392,12 @@ def api_mobile_farmer_add_listing():
         return jsonify({'success': False, 'error': 'Crop name, positive quantity, and positive price are required'}), 400
 
     harvest_date = (data.get('harvest_date') or date.today().strftime('%Y-%m-%d')).strip()
-    photo_filename = resolve_crop_photo(crop_name, category)
+    estimated_freshness_date = (data.get('estimated_freshness_date') or '').strip() or None
+    photo_filename = None
+    if data.get('image_base64'):
+        photo_filename = save_base64_image(data.get('image_base64'), prefix='produce')
+    if not photo_filename:
+        photo_filename = resolve_crop_photo(crop_name, category)
     now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     lat_val, lng_val, _ = get_coordinates_for_location(village_town, district)
 
@@ -7253,13 +7406,13 @@ def api_mobile_farmer_add_listing():
     cursor.execute("""
         INSERT INTO listings (
             farmer_id, crop_name, category, photo, quantity, unit, price_per_unit,
-            original_price, harvest_date, village_town, district, state, pin_code,
+            original_price, harvest_date, estimated_freshness_date, village_town, district, state, pin_code,
             farmer_name, farmer_phone, whatsapp_number, description, urgency_level,
             status, rescued_from_waste, latitude, longitude, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Tamil Nadu', ?, ?, ?, ?, ?, ?, 'Available', 0, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Tamil Nadu', ?, ?, ?, ?, ?, ?, 'Available', 0, ?, ?, ?, ?)
     """, (
         g.user['id'], crop_name, category, photo_filename, qty_val, unit, price_val,
-        orig_price_val, harvest_date, village_town, district, pin_code,
+        orig_price_val, harvest_date, estimated_freshness_date, village_town, district, pin_code,
         g.user['name'], g.user.get('phone') or '9876543210', g.user.get('phone') or '9876543210',
         description, urgency_level, lat_val, lng_val, now_str, now_str
     ))
@@ -7335,22 +7488,38 @@ def api_mobile_farmer_update_listing(listing_id):
     try:
         quantity = float(data.get('quantity') if data.get('quantity') is not None else row['quantity'])
         price_per_unit = float(data.get('price_per_unit') if data.get('price_per_unit') is not None else row['price_per_unit'])
+        original_price = float(data.get('original_price') if data.get('original_price') not in (None, '') else (row['original_price'] or round(price_per_unit * 1.3, 2)))
     except (ValueError, TypeError):
         conn.close()
         return jsonify({'success': False, 'error': 'Invalid quantity or price'}), 400
 
+    unit = (data.get('unit') or row['unit'] or 'kg').strip()
+    harvest_date = (data.get('harvest_date') or row['harvest_date'] or '').strip()
+    estimated_freshness_date = (data.get('estimated_freshness_date') if data.get('estimated_freshness_date') is not None else row['estimated_freshness_date']) or None
+    village_town = (data.get('village_town') or row['village_town'] or '').strip()
+    pin_code = (data.get('pin_code') or row['pin_code'] or '').strip()
     status = (data.get('status') or row['status']).strip()
     urgency_level = (data.get('urgency_level') or row['urgency_level'] or 'Normal').strip()
     district = (data.get('district') or row['district'] or 'Coimbatore').strip()
     description = (data.get('description') if data.get('description') is not None else row['description']) or ''
+    photo_filename = row['photo']
+    if data.get('image_base64'):
+        saved_photo = save_base64_image(data.get('image_base64'), prefix='produce')
+        if saved_photo:
+            photo_filename = saved_photo
     now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
 
     cursor.execute("""
         UPDATE listings
-        SET crop_name = ?, quantity = ?, price_per_unit = ?, status = ?,
-            urgency_level = ?, district = ?, description = ?, updated_at = ?
+        SET crop_name = ?, quantity = ?, unit = ?, price_per_unit = ?, original_price = ?,
+            harvest_date = ?, estimated_freshness_date = ?, village_town = ?, pin_code = ?,
+            status = ?, urgency_level = ?, district = ?, description = ?, photo = ?, updated_at = ?
         WHERE id = ?
-    """, (crop_name, quantity, price_per_unit, status, urgency_level, district, description, now_str, listing_id))
+    """, (
+        crop_name, quantity, unit, price_per_unit, original_price,
+        harvest_date, estimated_freshness_date, village_town, pin_code,
+        status, urgency_level, district, description, photo_filename, now_str, listing_id
+    ))
     conn.commit()
     conn.close()
     return jsonify({'success': True, 'message': 'Listing updated successfully'}), 200
@@ -7399,6 +7568,10 @@ def api_mobile_farmer_verification():
     doc_path = None
     if 'document_file' in request.files:
         doc_path = save_verification_file(request.files['document_file'])
+    elif data.get('document_base64'):
+        saved_doc = save_base64_image(data.get('document_base64'), folder=VERIFICATIONS_UPLOAD_FOLDER, prefix='verify')
+        if saved_doc:
+            doc_path = f"uploads/verifications/{saved_doc}"
     if not doc_path:
         doc_path = f"mobile_id_ref:{document_number}" if document_number else "mobile_submitted"
 
@@ -7508,6 +7681,7 @@ def api_mobile_buyers_directory():
     """Directory of registered Tamil Nadu buyers (Hotels, Supermarkets, Wholesalers) for React Native."""
     q = (request.args.get('q') or '').strip().lower()
     district = (request.args.get('district') or '').strip()
+    buyer_type = (request.args.get('buyer_type') or '').strip()
 
     conn = get_db()
     cursor = conn.cursor()
@@ -7520,6 +7694,9 @@ def api_mobile_buyers_directory():
     if district and district != 'All':
         sql += " AND district = ?"
         params.append(district)
+    if buyer_type and buyer_type != 'All':
+        sql += " AND LOWER(COALESCE(user_type, '')) LIKE ?"
+        params.append(f"%{buyer_type.lower()}%")
     sql += " ORDER BY created_at DESC LIMIT 60"
     cursor.execute(sql, params)
     rows = [dict(r) for r in cursor.fetchall()]
@@ -7588,6 +7765,12 @@ def api_mobile_admin_dashboard():
     ord_agg = cursor.fetchone()
     total_orders = ord_agg[0] or 0
     total_revenue = float(ord_agg[1] or 0)
+    cursor.execute("SELECT COUNT(*) FROM listings WHERE farmer_name LIKE '[DEMO]%'")
+    demo_listings_count = cursor.fetchone()[0] or 0
+    cursor.execute("SELECT * FROM direct_meetings ORDER BY id DESC LIMIT 50")
+    all_meetings = [dict(r) for r in cursor.fetchall()]
+    cursor.execute("SELECT * FROM direct_sales ORDER BY id DESC LIMIT 50")
+    all_direct_sales = [dict(r) for r in cursor.fetchall()]
     conn.close()
 
     verifications_raw = get_all_seller_verifications('all')
@@ -7603,6 +7786,27 @@ def api_mobile_admin_dashboard():
 
     reviews = [dict(r) for r in get_all_buyer_reviews(limit=80)]
     pending_verifications = sum(1 for v in verifications if v.get('status') == 'Pending Verification')
+    admin_payments = [dict(p) for p in get_admin_payments(limit=100)]
+    refund_requests = [p for p in admin_payments if p.get('refund_status') == 'Requested']
+    announcements = [dict(a) for a in get_all_broadcast_announcements(limit=100)]
+    smtp_raw = email_service.get_smtp_config() or {}
+    smtp_safe = {
+        'smtp_server': smtp_raw.get('smtp_server', 'smtp.gmail.com'),
+        'smtp_port': smtp_raw.get('smtp_port', 587),
+        'smtp_username': smtp_raw.get('smtp_username', ''),
+        'smtp_use_tls': bool(smtp_raw.get('smtp_use_tls', 1)),
+        'smtp_sender_name': smtp_raw.get('smtp_sender_name', 'FarmFresh Rescue Admin'),
+        'email_provider': smtp_raw.get('email_provider', 'auto'),
+        'http_sender_email': smtp_raw.get('http_sender_email', ''),
+        'password_configured': bool(smtp_raw.get('smtp_password')),
+        'http_api_configured': bool(smtp_raw.get('http_email_api_key'))
+    }
+    razorpay_safe = {
+        'key_id': get_razorpay_key_id() or '',
+        'secret_configured': bool(get_razorpay_key_secret()),
+        'webhook_configured': bool(get_razorpay_webhook_secret()),
+        'mode': get_razorpay_mode()
+    }
 
     return jsonify({
         'success': True,
@@ -7622,14 +7826,26 @@ def api_mobile_admin_dashboard():
             'total_revenue': round(total_revenue, 0),
             'pending_verifications': pending_verifications,
             'total_reviews': len(reviews),
-            'razorpay_mode': get_razorpay_mode()
+            'razorpay_mode': get_razorpay_mode(),
+            'demo_listings_count': demo_listings_count,
+            'pending_refunds': len(refund_requests),
+            'active_announcements': sum(1 for a in announcements if a.get('is_active') == 1)
         },
         'users': users,
         'verifications': verifications,
         'listings': listings,
         'orders': orders,
         'reviews': reviews,
-        'activity_logs': logs
+        'activity_logs': logs,
+        'meetings': all_meetings,
+        'direct_sales': all_direct_sales,
+        'payments': admin_payments,
+        'refund_requests': refund_requests,
+        'announcements': announcements,
+        'smtp_config': smtp_safe,
+        'razorpay_config': razorpay_safe,
+        'sent_emails': email_service.get_sent_emails(30),
+        'email_logs': [dict(el) for el in get_recent_email_activity_logs(limit=30)]
     }), 200
 
 @app.route('/api/mobile/admin/verifications/<int:verification_id>/review', methods=['POST'])
@@ -7869,6 +8085,930 @@ def api_mobile_schedule_meeting():
     if not ok:
         return jsonify({'success': False, 'error': msg}), 400
     return jsonify({'success': True, 'message': msg}), 201
+
+
+# ==========================================
+# Full Web-Parity Mobile API Endpoints
+# ==========================================
+
+@app.route('/api/mobile/profile', methods=['GET', 'PUT'])
+def api_mobile_profile():
+    """Fetch or update authenticated user's profile & password from React Native."""
+    if not g.user:
+        return jsonify({'success': False, 'error': 'Authentication required'}), 401
+
+    user_id = g.user['id']
+    conn = get_db()
+    cursor = conn.cursor()
+
+    if request.method == 'PUT':
+        data = request.get_json(silent=True) or {}
+        action = (data.get('action') or 'update_profile').strip()
+
+        if action == 'change_password':
+            current_pw = data.get('current_password', '')
+            new_pw = data.get('new_password', '')
+            confirm_pw = data.get('confirm_password', new_pw)
+            row = cursor.execute("SELECT password_hash FROM users WHERE id = ?", (user_id,)).fetchone()
+            if not row or not auth_service.verify_password(current_pw, row['password_hash']):
+                conn.close()
+                return jsonify({'success': False, 'error': 'Current password is incorrect'}), 400
+            if len(new_pw) < 6:
+                conn.close()
+                return jsonify({'success': False, 'error': 'New password must be at least 6 characters'}), 400
+            if new_pw != confirm_pw:
+                conn.close()
+                return jsonify({'success': False, 'error': 'Passwords do not match'}), 400
+            cursor.execute("UPDATE users SET password_hash = ? WHERE id = ?", (auth_service.hash_password(new_pw), user_id))
+            conn.commit()
+            conn.close()
+            return jsonify({'success': True, 'message': 'Password updated successfully'}), 200
+
+        name = (data.get('name') or '').strip()
+        phone = (data.get('phone') or '').strip()
+        location = (data.get('location') or '').strip()
+        district = (data.get('district') or '').strip()
+        pin_code = (data.get('pin_code') or '').strip()
+
+        if not name:
+            conn.close()
+            return jsonify({'success': False, 'error': 'Name cannot be empty'}), 400
+
+        clean_phone = re.sub(r'[\s\-\+]', '', phone)
+        if clean_phone and len(clean_phone) > 10 and clean_phone.startswith('91'):
+            clean_phone = clean_phone[2:]
+        if clean_phone and (len(clean_phone) != 10 or not clean_phone.isdigit()):
+            conn.close()
+            return jsonify({'success': False, 'error': 'Enter a valid 10-digit mobile number'}), 400
+
+        cursor.execute("""
+            UPDATE users SET name = ?, phone = ?, location = ?, district = ?, pin_code = ?
+            WHERE id = ?
+        """, (name, clean_phone or phone, location, district, pin_code, user_id))
+        if g.user['role'] == 'farmer':
+            cursor.execute("""
+                UPDATE listings SET farmer_name = ?, farmer_phone = ?, village_town = ?, district = ?
+                WHERE farmer_id = ?
+            """, (name, clean_phone or phone, location, district, user_id))
+        conn.commit()
+        updated = cursor.execute(
+            "SELECT id, name, email, phone, role, location, district, pin_code, user_type, email_verified, is_verified_seller, verification_status, created_at FROM users WHERE id = ?",
+            (user_id,)
+        ).fetchone()
+        conn.close()
+        return jsonify({'success': True, 'message': 'Profile updated successfully', 'user': dict(updated)}), 200
+
+    user_row = cursor.execute(
+        "SELECT id, name, email, phone, role, location, district, pin_code, user_type, email_verified, is_verified_seller, verification_status, created_at FROM users WHERE id = ?",
+        (user_id,)
+    ).fetchone()
+    stats = {}
+    if g.user['role'] == 'farmer':
+        stats['total_listings'] = cursor.execute("SELECT COUNT(*) FROM listings WHERE farmer_id = ?", (user_id,)).fetchone()[0]
+        stats['active_listings'] = cursor.execute("SELECT COUNT(*) FROM listings WHERE farmer_id = ? AND status = 'Available'", (user_id,)).fetchone()[0]
+        stats['total_orders'] = cursor.execute("SELECT COUNT(*) FROM enquiries e JOIN listings l ON e.listing_id = l.id WHERE l.farmer_id = ?", (user_id,)).fetchone()[0]
+        stats['completed_orders'] = cursor.execute("SELECT COUNT(*) FROM enquiries e JOIN listings l ON e.listing_id = l.id WHERE l.farmer_id = ? AND e.status IN ('Completed', 'Delivered')", (user_id,)).fetchone()[0]
+    elif g.user['role'] == 'buyer':
+        stats['total_orders'] = cursor.execute("SELECT COUNT(*) FROM enquiries WHERE buyer_id = ?", (user_id,)).fetchone()[0]
+        stats['completed_orders'] = cursor.execute("SELECT COUNT(*) FROM enquiries WHERE buyer_id = ? AND status IN ('Completed', 'Delivered')", (user_id,)).fetchone()[0]
+        stats['posted_requirements'] = cursor.execute("SELECT COUNT(*) FROM buyer_requirements WHERE buyer_id = ?", (user_id,)).fetchone()[0]
+    else:
+        stats['total_users'] = cursor.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+        stats['total_listings'] = cursor.execute("SELECT COUNT(*) FROM listings").fetchone()[0]
+    conn.close()
+    return jsonify({'success': True, 'user': dict(user_row), 'stats': stats, 'districts': TN_DISTRICTS}), 200
+
+
+@app.route('/api/mobile/auth/resend-verification', methods=['POST'])
+def api_mobile_resend_verification():
+    """Resend account email verification link."""
+    data = request.get_json(silent=True) or {}
+    email_val = (data.get('email') or (g.user.get('email') if g.user else '') or '').strip().lower()
+    if not email_val or '@' not in email_val:
+        return jsonify({'success': False, 'error': 'Valid email is required'}), 400
+    user = auth_service.get_user_by_email(email_val)
+    if not user:
+        return jsonify({'success': True, 'message': 'If the email is registered, a verification link has been sent.'}), 200
+    if user.get('email_verified') == 1:
+        return jsonify({'success': True, 'message': 'This email is already verified.'}), 200
+    token = generate_user_email_verification_token(user['id'])
+    if not token:
+        return jsonify({'success': False, 'error': 'Could not generate verification token'}), 500
+    ok, msg = email_service.send_verification_email(user['email'], user['name'], token, base_url=_mobile_base_url())
+    return jsonify({'success': True, 'message': msg or 'Verification email sent.'}), 200
+
+
+@app.route('/api/mobile/webview-bridge', methods=['GET'])
+def api_mobile_webview_bridge():
+    """Authenticate an in-app WebView session for web-only flows such as Razorpay Standard Checkout."""
+    token = (request.args.get('token') or '').strip()
+    next_path = (request.args.get('next') or '/').strip()
+    if not next_path.startswith('/') or next_path.startswith('//'):
+        next_path = '/'
+    payload = auth_service.decode_jwt_token(token)
+    if not payload or 'user_id' not in payload:
+        return redirect(next_path)
+    user = auth_service.get_user_by_id(payload['user_id'])
+    if not user or user.get('is_active') != 1:
+        return redirect(next_path)
+    session['user_id'] = user['id']
+    session['user_name'] = user['name']
+    session['user_role'] = user['role']
+    resp = make_response(redirect(next_path))
+    resp.set_cookie('farmfresh_auth_token', token, httponly=True, samesite='Lax', max_age=7 * 24 * 3600)
+    return resp
+
+
+@app.route('/api/mobile/upload-image', methods=['POST'])
+def api_mobile_upload_image():
+    """Upload a base64 or multipart image from mobile (chat, listings, rescue products)."""
+    if not g.user:
+        return jsonify({'success': False, 'error': 'Authentication required'}), 401
+    saved = None
+    if 'photo' in request.files:
+        saved = validate_and_save_image(request.files['photo'])
+    else:
+        data = request.get_json(silent=True) or {}
+        prefix = re.sub(r'[^a-zA-Z0-9_-]', '', data.get('prefix') or 'mobile')[:16] or 'mobile'
+        saved = save_base64_image(data.get('image_base64'), prefix=prefix)
+    if not saved:
+        return jsonify({'success': False, 'error': 'Valid image (JPG/PNG/WEBP under 3MB) required'}), 400
+    return jsonify({
+        'success': True,
+        'filename': saved,
+        'url': f"{_mobile_base_url()}/static/uploads/{saved}"
+    }), 201
+
+
+@app.route('/api/mobile/quality-grading/history', methods=['GET'])
+def api_mobile_quality_history():
+    """Return recent AI quality inspections for the authenticated farmer."""
+    if not g.user:
+        return jsonify({'success': True, 'inspections': []}), 200
+    inspections = get_farmer_quality_inspections(g.user['id'], limit=10)
+    base = _mobile_base_url()
+    items = []
+    for ins in inspections:
+        d = dict(ins)
+        if d.get('image_filename'):
+            d['photo_url'] = f"{base}/static/uploads/{d['image_filename']}"
+        items.append(d)
+    return jsonify({'success': True, 'inspections': items}), 200
+
+
+@app.route('/api/mobile/weather-alerts', methods=['GET'])
+def api_mobile_weather_alerts():
+    """Return Tamil Nadu agro-weather alerts with optional district filter."""
+    district = (request.args.get('district') or '').strip() or None
+    alerts = get_weather_alerts(district=district)
+    return jsonify({
+        'success': True,
+        'alerts': [dict(a) if not isinstance(a, dict) else a for a in alerts],
+        'districts': TN_DISTRICTS
+    }), 200
+
+
+@app.route('/api/mobile/live-map', methods=['GET'])
+def api_mobile_live_map():
+    """Return geo-coordinates of available farm listings and active buyers across Tamil Nadu."""
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT l.id, l.farmer_id, l.crop_name, l.category, l.quantity, l.unit,
+               l.price_per_unit, l.urgency_level, l.village_town, l.district,
+               l.farmer_name, l.photo
+        FROM listings l
+        WHERE l.status = 'Available'
+        ORDER BY l.created_at DESC
+        LIMIT 80
+    """)
+    base = _mobile_base_url()
+    farmer_markers = []
+    for item in cursor.fetchall():
+        f_dict = dict(item)
+        lat, lng, hub = get_coordinates_for_location(item['village_town'], item['district'])
+        f_dict['lat'] = lat
+        f_dict['lng'] = lng
+        f_dict['hub'] = hub
+        pf = f_dict.get('photo') or resolve_crop_photo(f_dict.get('crop_name', ''), f_dict.get('category', ''))
+        f_dict['photo_url'] = pf if pf.startswith(('http://', 'https://')) else f"{base}/static/uploads/{pf}"
+        farmer_markers.append(f_dict)
+
+    cursor.execute("""
+        SELECT u.id, u.name, u.role, u.location, u.district, u.user_type,
+               (SELECT crop_name FROM buyer_requirements WHERE buyer_id = u.id AND status = 'Active' LIMIT 1) AS requirement_crop,
+               (SELECT required_quantity || ' ' || unit FROM buyer_requirements WHERE buyer_id = u.id AND status = 'Active' LIMIT 1) AS requirement_qty
+        FROM users u
+        WHERE u.role = 'buyer' AND u.is_active = 1
+        LIMIT 50
+    """)
+    buyer_markers = []
+    for b in cursor.fetchall():
+        b_dict = dict(b)
+        b_lat, b_lng, b_hub = get_coordinates_for_location(b['location'], b['district'])
+        b_dict['lat'] = b_lat
+        b_dict['lng'] = b_lng
+        b_dict['hub'] = b_hub
+        buyer_markers.append(b_dict)
+    conn.close()
+
+    return jsonify({
+        'success': True,
+        'farmers': farmer_markers,
+        'buyers': buyer_markers,
+        'districts': sorted(list(set(TN_DISTRICT_COORDINATES.keys())))
+    }), 200
+
+
+@app.route('/api/mobile/trace/<int:listing_id>', methods=['GET'])
+def api_mobile_trace_passport(listing_id):
+    """Return farm-to-buyer traceability passport data & QR URL for a listing."""
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT l.*, u.name AS grower_name, u.phone AS grower_phone, u.location AS grower_loc,
+               COALESCE(u.is_verified_seller, 0) AS is_verified_seller
+        FROM listings l
+        JOIN users u ON l.farmer_id = u.id
+        WHERE l.id = ?
+    """, (listing_id,))
+    row = cursor.fetchone()
+    conn.close()
+    if not row:
+        return jsonify({'success': False, 'error': 'Traceability passport not found'}), 404
+    item = _serialize_mobile_listing(row)
+    base = _mobile_base_url()
+    item['grower_name'] = row['grower_name']
+    item['grower_phone'] = row['grower_phone']
+    item['grower_loc'] = row['grower_loc']
+    item['is_verified_seller'] = row['is_verified_seller']
+    item['qr_url'] = f"{base}/qr/{listing_id}"
+    item['trace_url'] = f"{base}/trace/{listing_id}"
+    return jsonify({'success': True, 'passport': item}), 200
+
+
+@app.route('/api/mobile/order/<int:order_id>/track', methods=['GET'])
+def api_mobile_track_order(order_id):
+    """Return full 11-stage order tracking timeline, coordinates, payment & handover info."""
+    if not g.user:
+        return jsonify({'success': False, 'error': 'Authentication required'}), 401
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT e.*, l.crop_name, l.quantity AS stock_qty, l.unit, l.price_per_unit,
+               l.village_town AS farm_village, l.district AS farm_district,
+               l.farmer_name, l.farmer_phone, l.whatsapp_number, l.photo AS crop_photo,
+               l.farmer_id,
+               fo.offer_code, fo.counter_price, fo.counter_quantity, fo.harvest_date AS offer_harvest_date,
+               fo.quality_description AS offer_quality_desc, fo.notes AS offer_notes
+        FROM enquiries e
+        JOIN listings l ON e.listing_id = l.id
+        LEFT JOIN farmer_offers fo ON e.offer_id = fo.id
+        WHERE e.id = ?
+    """, (order_id,))
+    order_row = cursor.fetchone()
+    if not order_row:
+        conn.close()
+        return jsonify({'success': False, 'error': 'Order not found'}), 404
+
+    order = dict(order_row)
+    is_farmer = (order['farmer_id'] == g.user['id'])
+    is_buyer = (order['buyer_id'] == g.user['id'] or order.get('buyer_email') == g.user['email'])
+    is_admin = (g.user['role'] == 'admin')
+    if not (is_farmer or is_buyer or is_admin):
+        conn.close()
+        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
+
+    if not order.get('handover_otp') or not order.get('handover_qr_token'):
+        import random as _rnd
+        new_otp = order.get('handover_otp') or f"{_rnd.randint(100000, 999999)}"
+        new_qr = order.get('handover_qr_token') or str(uuid.uuid4())
+        cursor.execute("UPDATE enquiries SET handover_otp = ?, handover_qr_token = ? WHERE id = ?", (new_otp, new_qr, order_id))
+        conn.commit()
+        order['handover_otp'] = new_otp
+        order['handover_qr_token'] = new_qr
+
+    f_lat, f_lng, f_hub = get_coordinates_for_location(order['farm_village'], order['farm_district'])
+    b_district = order['farm_district']
+    b_user = cursor.execute("SELECT location FROM users WHERE id = ?", (order['buyer_id'],)).fetchone()
+    if b_user and b_user['location']:
+        b_district = b_user['location']
+    b_lat, b_lng, b_hub = get_coordinates_for_location(b_district)
+    conn.close()
+
+    distance_info = calculate_haversine_distance(f_lat, f_lng, b_lat, b_lng)
+    timeline = [dict(t_row) for t_row in get_order_timeline(order_id)]
+    payment = get_payment_by_order_id(order_id)
+    stage_timeline = build_11_stage_timeline(order, timeline)
+    base = _mobile_base_url()
+    pf = order.get('crop_photo') or resolve_crop_photo(order.get('crop_name', ''), '')
+    order['photo_url'] = pf if pf.startswith(('http://', 'https://')) else f"{base}/static/uploads/{pf}"
+
+    # Only share handover_otp with buyer or admin (farmer enters it from buyer to verify handover)
+    if is_farmer and not is_admin:
+        order.pop('handover_otp', None)
+
+    return jsonify({
+        'success': True,
+        'order': order,
+        'farm_coords': {'lat': f_lat, 'lng': f_lng, 'hub': f_hub},
+        'buyer_coords': {'lat': b_lat, 'lng': b_lng, 'hub': b_hub},
+        'distance_info': distance_info,
+        'timeline': timeline,
+        'stage_timeline': stage_timeline,
+        'payment': dict(payment) if payment else None,
+        'is_farmer': is_farmer,
+        'is_buyer': is_buyer,
+        'is_admin': is_admin
+    }), 200
+
+
+@app.route('/api/mobile/order/<int:order_id>/cancel', methods=['POST'])
+def api_mobile_cancel_order(order_id):
+    """Cancel a pending order from mobile."""
+    if not g.user:
+        return jsonify({'success': False, 'error': 'Authentication required'}), 401
+    conn = get_db()
+    cursor = conn.cursor()
+    order = cursor.execute("""
+        SELECT e.*, l.farmer_id, l.crop_name
+        FROM enquiries e JOIN listings l ON e.listing_id = l.id
+        WHERE e.id = ?
+    """, (order_id,)).fetchone()
+    if not order:
+        conn.close()
+        return jsonify({'success': False, 'error': 'Order not found'}), 404
+    if order['buyer_id'] != g.user['id'] and order['buyer_email'] != g.user['email'] and g.user['role'] != 'admin':
+        conn.close()
+        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
+    if order['status'] not in ('Pending', 'Requested'):
+        conn.close()
+        return jsonify({'success': False, 'error': 'Only pending orders can be cancelled'}), 400
+    now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    cursor.execute("UPDATE enquiries SET status = 'Cancelled', updated_at = ? WHERE id = ?", (now_str, order_id))
+    conn.commit()
+    conn.close()
+    create_notification(order['farmer_id'], "Order Cancelled", f"Buyer cancelled order #{order_id} for {order['crop_name']}.", "status_change", url_for('farmer_dashboard'))
+    return jsonify({'success': True, 'message': f"Order #{order_id} cancelled"}), 200
+
+
+@app.route('/api/mobile/order/<int:order_id>/invoice', methods=['GET'])
+def api_mobile_order_invoice(order_id):
+    """Return structured invoice payload for an order."""
+    if not g.user:
+        return jsonify({'success': False, 'error': 'Authentication required'}), 401
+    payment = get_payment_by_order_id(order_id)
+    if not payment:
+        return jsonify({'success': False, 'error': 'No invoice or payment record found for this order'}), 404
+    if g.user['role'] != 'admin' and g.user['id'] not in (payment['buyer_id'], payment['farmer_id']):
+        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
+    return jsonify({'success': True, 'invoice': dict(payment)}), 200
+
+
+@app.route('/api/mobile/direct-sale/<int:sale_id>/receipt', methods=['GET'])
+def api_mobile_direct_sale_receipt(sale_id):
+    """Return structured Direct Farm Sale receipt for mobile."""
+    if not g.user:
+        return jsonify({'success': False, 'error': 'Authentication required'}), 401
+    sale = get_direct_sale_by_id(sale_id)
+    if not sale:
+        return jsonify({'success': False, 'error': 'Sale receipt not found'}), 404
+    if g.user['role'] != 'admin' and g.user['id'] not in (sale['farmer_id'], sale['buyer_id']):
+        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
+    return jsonify({'success': True, 'receipt': sale}), 200
+
+
+@app.route('/api/mobile/chats', methods=['GET'])
+def api_mobile_chat_threads():
+    """Return user's chat threads and available contacts to start a conversation."""
+    if not g.user:
+        return jsonify({'success': False, 'error': 'Authentication required'}), 401
+    threads = [dict(t_row) for t_row in get_user_chat_threads(g.user['id'])]
+    target_role = 'buyer' if g.user['role'] == 'farmer' else 'farmer'
+    conn = get_db()
+    contacts = conn.execute(
+        "SELECT id, name, role, district, location, phone, COALESCE(is_verified_seller, 0) AS is_verified_seller FROM users WHERE role = ? AND is_active = 1 AND id != ? ORDER BY name ASC LIMIT 40",
+        (target_role, g.user['id'])
+    ).fetchall()
+    conn.close()
+    return jsonify({
+        'success': True,
+        'threads': threads,
+        'contacts': [dict(c) for c in contacts]
+    }), 200
+
+
+@app.route('/api/mobile/seller/<int:seller_id>', methods=['GET'])
+def api_mobile_seller_profile(seller_id):
+    """Public Seller Profile payload with verification, ratings, reviews, and active produce."""
+    seller = auth_service.get_user_by_id(seller_id)
+    if not seller:
+        return jsonify({'success': False, 'error': 'Seller not found'}), 404
+    verification = get_seller_verification_by_farmer_id(seller_id)
+    is_verified = bool(seller.get('is_verified_seller') or seller.get('verification_status') == 'Verified' or (verification and verification.get('status') == 'Verified'))
+    reviews = [dict(r) for r in get_farmer_reviews(seller_id)]
+    rating_summary = get_farmer_rating_summary(seller_id)
+    base = _mobile_base_url()
+    rescue_products = []
+    for rp in get_farmer_rescue_products(seller_id):
+        d = dict(rp)
+        pf = d.get('photo') or resolve_crop_photo(d.get('product_name', ''), d.get('category', ''))
+        d['photo_url'] = pf if pf.startswith(('http://', 'https://')) else f"{base}/static/uploads/{pf}"
+        rescue_products.append(d)
+
+    conn = get_db()
+    rows = conn.execute("SELECT * FROM listings WHERE farmer_id = ? AND status = 'Available' ORDER BY created_at DESC", (seller_id,)).fetchall()
+    conn.close()
+    regular_listings = [_serialize_mobile_listing(r) for r in rows]
+    favorited = bool(g.user and g.user['role'] in ('buyer', 'admin') and is_farmer_favorited(g.user['id'], seller_id))
+
+    return jsonify({
+        'success': True,
+        'seller': {
+            'id': seller['id'],
+            'name': seller['name'],
+            'phone': seller.get('phone'),
+            'location': seller.get('location'),
+            'district': seller.get('district'),
+            'is_verified_seller': is_verified,
+            'verification_status': seller.get('verification_status', 'Not Verified')
+        },
+        'verification': dict(verification) if verification else None,
+        'rating_summary': rating_summary,
+        'reviews': reviews,
+        'rescue_products': rescue_products,
+        'listings': regular_listings,
+        'is_favorited': favorited
+    }), 200
+
+
+@app.route('/api/mobile/buyer/favorites', methods=['GET'])
+def api_mobile_buyer_favorites():
+    if not g.user:
+        return jsonify({'success': False, 'error': 'Authentication required'}), 401
+    favs = [dict(f) for f in get_buyer_favorites(g.user['id'])]
+    return jsonify({'success': True, 'favorites': favs}), 200
+
+
+@app.route('/api/mobile/buyer/offers', methods=['GET'])
+def api_mobile_buyer_offers():
+    if not g.user:
+        return jsonify({'success': False, 'error': 'Authentication required'}), 401
+    offers = [dict(o) for o in get_buyer_received_offers(g.user['id'])]
+    return jsonify({'success': True, 'offers': offers}), 200
+
+
+@app.route('/api/mobile/buyer/payments', methods=['GET'])
+def api_mobile_buyer_payments():
+    if not g.user:
+        return jsonify({'success': False, 'error': 'Authentication required'}), 401
+    payments = [dict(p) for p in get_buyer_payments(g.user['id'])]
+    return jsonify({'success': True, 'payments': payments}), 200
+
+
+@app.route('/api/mobile/farmer/offers', methods=['GET'])
+def api_mobile_farmer_offers():
+    if not g.user or g.user['role'] not in ('farmer', 'admin'):
+        return jsonify({'success': False, 'error': 'Farmer authentication required'}), 403
+    offers = [dict(o) for o in get_farmer_offers(g.user['id'])]
+    return jsonify({'success': True, 'offers': offers}), 200
+
+
+@app.route('/api/mobile/farmer/requirements', methods=['GET'])
+def api_mobile_farmer_requirements():
+    """Return active Buyer Procurement Requirements so farmers can submit offers from mobile."""
+    if not g.user:
+        return jsonify({'success': False, 'error': 'Authentication required'}), 401
+    conn = get_db()
+    rows = conn.execute("""
+        SELECT br.*, u.name AS buyer_account_name, u.phone AS buyer_account_phone, u.location AS buyer_location
+        FROM buyer_requirements br
+        LEFT JOIN users u ON br.buyer_id = u.id
+        WHERE br.status = 'Active'
+        ORDER BY br.created_at DESC
+        LIMIT 60
+    """).fetchall()
+    conn.close()
+    return jsonify({'success': True, 'requirements': [dict(r) for r in rows]}), 200
+
+
+@app.route('/api/mobile/farmer/listings/<int:listing_id>/toggle-status', methods=['POST'])
+def api_mobile_toggle_listing_status(listing_id):
+    if not g.user or g.user['role'] not in ('farmer', 'admin'):
+        return jsonify({'success': False, 'error': 'Farmer authentication required'}), 403
+    conn = get_db()
+    cursor = conn.cursor()
+    row = cursor.execute("SELECT farmer_id, status FROM listings WHERE id = ?", (listing_id,)).fetchone()
+    if not row:
+        conn.close()
+        return jsonify({'success': False, 'error': 'Listing not found'}), 404
+    if g.user['role'] != 'admin' and row['farmer_id'] != g.user['id']:
+        conn.close()
+        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
+    new_status = 'Sold' if row['status'] == 'Available' else 'Available'
+    cursor.execute("UPDATE listings SET status = ?, updated_at = ? WHERE id = ?", (new_status, datetime.now().strftime('%Y-%m-%d %H:%M:%S'), listing_id))
+    conn.commit()
+    conn.close()
+    return jsonify({'success': True, 'status': new_status, 'message': f"Listing marked as {new_status}"}), 200
+
+
+@app.route('/api/mobile/farmer/rescue-products', methods=['GET', 'POST'])
+def api_mobile_farmer_rescue_products():
+    if not g.user or g.user['role'] not in ('farmer', 'admin'):
+        return jsonify({'success': False, 'error': 'Farmer authentication required'}), 403
+    base = _mobile_base_url()
+    if request.method == 'GET':
+        items = []
+        for rp in get_farmer_rescue_products(g.user['id']):
+            d = dict(rp)
+            pf = d.get('photo') or resolve_crop_photo(d.get('product_name', ''), d.get('category', ''))
+            d['photo_url'] = pf if pf.startswith(('http://', 'https://')) else f"{base}/static/uploads/{pf}"
+            items.append(d)
+        return jsonify({'success': True, 'products': items}), 200
+
+    data = request.get_json(silent=True) or {}
+    product_name = (data.get('product_name') or '').strip()
+    category = (data.get('category') or 'Vegetables').strip()
+    quantity = str(data.get('quantity') or '0').strip()
+    original_price = str(data.get('original_price') or '0').strip()
+    rescue_price = str(data.get('rescue_price') or '0').strip()
+    quality_grade = (data.get('quality_grade') or 'Grade A').strip()
+    harvest_date = (data.get('harvest_date') or date.today().strftime('%Y-%m-%d')).strip()
+    expiry_date = (data.get('expiry_date') or '').strip() or None
+    farm_location = (data.get('farm_location') or g.user.get('location') or 'Farmgate').strip()
+    district = (data.get('district') or g.user.get('district') or 'Coimbatore').strip()
+    pin_code = (data.get('pin_code') or g.user.get('pin_code') or '641001').strip()
+    description = (data.get('description') or '').strip()
+    whatsapp_number = (data.get('whatsapp_number') or g.user.get('phone') or '').strip()
+
+    photo_filename = None
+    if data.get('image_base64'):
+        photo_filename = save_base64_image(data.get('image_base64'), prefix='rescue')
+    if not photo_filename:
+        photo_filename = resolve_crop_photo(product_name, category)
+
+    ok, msg, pid = create_rescue_product(
+        farmer_id=g.user['id'], product_name=product_name, category=category,
+        quantity=quantity, original_price=original_price, rescue_price=rescue_price,
+        harvest_date=harvest_date, farm_location=farm_location, district=district,
+        pin_code=pin_code, description=description, quality_grade=quality_grade,
+        expiry_date=expiry_date, photo=photo_filename, additional_photos=[],
+        whatsapp_number=whatsapp_number
+    )
+    if not ok:
+        return jsonify({'success': False, 'error': msg}), 400
+    return jsonify({'success': True, 'product_id': pid, 'message': 'Rescue product published!'}), 201
+
+
+@app.route('/api/mobile/farmer/rescue-products/<int:product_id>', methods=['PUT', 'DELETE'])
+def api_mobile_farmer_rescue_product_item(product_id):
+    if not g.user or g.user['role'] not in ('farmer', 'admin'):
+        return jsonify({'success': False, 'error': 'Farmer authentication required'}), 403
+    product = get_rescue_product_by_id(product_id)
+    if not product or (g.user['role'] != 'admin' and product['farmer_id'] != g.user['id']):
+        return jsonify({'success': False, 'error': 'Rescue product not found or unauthorized'}), 404
+
+    if request.method == 'DELETE':
+        ok, msg = delete_rescue_product(product_id, product['farmer_id'])
+        return jsonify({'success': ok, 'message': msg}), (200 if ok else 400)
+
+    data = request.get_json(silent=True) or {}
+    update_data = {
+        'product_name': (data.get('product_name') or product['product_name']).strip(),
+        'category': (data.get('category') or product['category']).strip(),
+        'quantity': str(data.get('quantity') if data.get('quantity') is not None else product['quantity']).strip(),
+        'original_price': str(data.get('original_price') if data.get('original_price') is not None else product['original_price']).strip(),
+        'rescue_price': str(data.get('rescue_price') if data.get('rescue_price') is not None else product['rescue_price']).strip(),
+        'quality_grade': (data.get('quality_grade') or product['quality_grade']).strip(),
+        'harvest_date': (data.get('harvest_date') or product['harvest_date']).strip(),
+        'expiry_date': (data.get('expiry_date') if data.get('expiry_date') is not None else product['expiry_date']) or None,
+        'farm_location': (data.get('farm_location') or product['farm_location']).strip(),
+        'district': (data.get('district') or product['district']).strip(),
+        'description': (data.get('description') if data.get('description') is not None else product['description'] or '').strip(),
+        'status': (data.get('status') or product['status']).strip()
+    }
+    if data.get('image_base64'):
+        saved_photo = save_base64_image(data.get('image_base64'), prefix='rescue')
+        if saved_photo:
+            update_data['photo'] = saved_photo
+    ok, msg = update_rescue_product(product_id, product['farmer_id'], update_data)
+    return jsonify({'success': ok, 'message': msg}), (200 if ok else 400)
+
+
+@app.route('/api/mobile/meeting/<int:meeting_id>', methods=['GET'])
+def api_mobile_meeting_detail(meeting_id):
+    """Full meeting detail including inspection, negotiation, direct sale, and reschedule history."""
+    if not g.user:
+        return jsonify({'success': False, 'error': 'Authentication required'}), 401
+    meeting = get_meeting_by_id(meeting_id)
+    if not meeting:
+        return jsonify({'success': False, 'error': 'Meeting not found'}), 404
+    if g.user['role'] != 'admin' and g.user['id'] not in (meeting['buyer_id'], meeting['farmer_id']):
+        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
+    base = _mobile_base_url()
+    pf = meeting.get('product_photo') or resolve_crop_photo(meeting.get('product_name', ''), '')
+    meeting['photo_url'] = pf if pf.startswith(('http://', 'https://')) else f"{base}/static/uploads/{pf}"
+    return jsonify({'success': True, 'meeting': meeting}), 200
+
+
+@app.route('/api/mobile/meeting/<int:meeting_id>/inspect', methods=['POST'])
+def api_mobile_meeting_inspect(meeting_id):
+    if not g.user:
+        return jsonify({'success': False, 'error': 'Authentication required'}), 401
+    meeting = get_meeting_by_id(meeting_id)
+    if not meeting or g.user['id'] not in (meeting['buyer_id'], meeting['farmer_id']):
+        return jsonify({'success': False, 'error': 'Meeting not found or unauthorized'}), 403
+    data = request.get_json(silent=True) or {}
+    ok, msg = record_direct_inspection(
+        meeting_id=meeting_id,
+        inspector_id=g.user['id'],
+        freshness=(data.get('product_freshness') or 'Good / Fresh').strip(),
+        quality=(data.get('product_quality') or 'Grade A').strip(),
+        actual_weight=data.get('actual_weight', meeting['required_quantity']),
+        available_qty=data.get('available_quantity', meeting.get('current_stock_qty') or meeting['required_quantity']),
+        packaging=(data.get('packaging_condition') or 'Intact crates / boxes').strip(),
+        status=(data.get('status') or 'Approved').strip(),
+        buyer_notes=(data.get('buyer_notes') or '').strip(),
+        farmer_notes=(data.get('farmer_notes') or '').strip()
+    )
+    return jsonify({'success': ok, 'message': msg}), (200 if ok else 400)
+
+
+@app.route('/api/mobile/meeting/<int:meeting_id>/negotiate', methods=['POST'])
+def api_mobile_meeting_negotiate(meeting_id):
+    if not g.user:
+        return jsonify({'success': False, 'error': 'Authentication required'}), 401
+    meeting = get_meeting_by_id(meeting_id)
+    if not meeting or g.user['id'] not in (meeting['buyer_id'], meeting['farmer_id']):
+        return jsonify({'success': False, 'error': 'Meeting not found or unauthorized'}), 403
+    data = request.get_json(silent=True) or {}
+    ok, msg = record_direct_negotiation(
+        meeting_id=meeting_id,
+        user_id=g.user['id'],
+        role=g.user['role'],
+        farmer_initial_price=data.get('farmer_initial_price', meeting.get('original_rescue_price') or 25.0),
+        buyer_proposed_price=data.get('buyer_proposed_price', meeting.get('original_rescue_price') or 25.0),
+        counter_price=data.get('counter_price'),
+        counter_by=g.user['role'].capitalize(),
+        final_agreed_price=data.get('final_agreed_price'),
+        final_quantity=data.get('final_quantity', meeting['required_quantity']),
+        notes=(data.get('notes') or '').strip()
+    )
+    return jsonify({'success': ok, 'message': msg}), (200 if ok else 400)
+
+
+@app.route('/api/mobile/meeting/<int:meeting_id>/direct-sale', methods=['POST'])
+def api_mobile_meeting_direct_sale(meeting_id):
+    if not g.user:
+        return jsonify({'success': False, 'error': 'Authentication required'}), 401
+    meeting = get_meeting_by_id(meeting_id)
+    if not meeting or g.user['id'] not in (meeting['buyer_id'], meeting['farmer_id']):
+        return jsonify({'success': False, 'error': 'Meeting not found or unauthorized'}), 403
+    data = request.get_json(silent=True) or {}
+    ok, msg, sale_id = initiate_or_update_direct_sale(
+        meeting_id=meeting_id,
+        user_id=g.user['id'],
+        role=g.user['role'],
+        payment_method=(data.get('payment_method') or 'Cash').strip(),
+        payment_reference=(data.get('payment_reference') or '').strip(),
+        payment_notes=(data.get('payment_notes') or '').strip()
+    )
+    return jsonify({'success': ok, 'message': msg, 'sale_id': sale_id}), (200 if ok else 400)
+
+
+@app.route('/api/mobile/notifications/read/<int:notif_id>', methods=['POST'])
+def api_mobile_read_notification(notif_id):
+    if not g.user:
+        return jsonify({'success': False, 'error': 'Authentication required'}), 401
+    mark_notification_read(notif_id, g.user['id'])
+    return jsonify({'success': True}), 200
+
+
+@app.route('/api/mobile/notifications/read-all', methods=['POST'])
+def api_mobile_read_all_notifications():
+    if not g.user:
+        return jsonify({'success': False, 'error': 'Authentication required'}), 401
+    mark_all_notifications_read(g.user['id'])
+    return jsonify({'success': True, 'message': 'All notifications marked as read'}), 200
+
+
+@app.route('/api/mobile/analytics/export-csv', methods=['GET'])
+def api_mobile_export_analytics_csv():
+    """Return analytics CSV text for native Share/Export."""
+    import csv
+    conn = get_db()
+    cursor = conn.cursor()
+    if g.user and g.user['role'] == 'farmer':
+        cursor.execute("""
+            SELECT e.id, e.created_at, l.crop_name, e.buyer_name, e.buyer_phone,
+                   e.requested_quantity, l.unit, e.offered_price, e.total_price, e.status
+            FROM enquiries e JOIN listings l ON e.listing_id = l.id
+            WHERE l.farmer_id = ? ORDER BY e.created_at DESC
+        """, (g.user['id'],))
+    else:
+        cursor.execute("""
+            SELECT e.id, e.created_at, l.crop_name, e.buyer_name, e.buyer_phone,
+                   e.requested_quantity, l.unit, e.offered_price, e.total_price, e.status
+            FROM enquiries e JOIN listings l ON e.listing_id = l.id
+            ORDER BY e.created_at DESC LIMIT 200
+        """)
+    rows = cursor.fetchall()
+    conn.close()
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(['Order ID', 'Date', 'Crop', 'Buyer', 'Phone', 'Qty', 'Unit', 'Unit Price', 'Total', 'Status'])
+    for r in rows:
+        writer.writerow([r['id'], r['created_at'], r['crop_name'], r['buyer_name'], r['buyer_phone'], r['requested_quantity'], r['unit'], r['offered_price'], r['total_price'], r['status']])
+    return jsonify({'success': True, 'csv': output.getvalue(), 'row_count': len(rows)}), 200
+
+
+@app.route('/api/mobile/admin/listings/<int:listing_id>', methods=['DELETE', 'PATCH'])
+def api_mobile_admin_listing_action(listing_id):
+    if not g.user or g.user['role'] != 'admin':
+        return jsonify({'success': False, 'error': 'Administrator authentication required'}), 403
+    conn = get_db()
+    cursor = conn.cursor()
+    row = cursor.execute("SELECT id, crop_name, status FROM listings WHERE id = ?", (listing_id,)).fetchone()
+    if not row:
+        conn.close()
+        return jsonify({'success': False, 'error': 'Listing not found'}), 404
+    if request.method == 'DELETE':
+        cursor.execute("DELETE FROM listings WHERE id = ?", (listing_id,))
+        conn.commit()
+        conn.close()
+        log_activity(f"Listing Deleted #{listing_id} (Mobile Admin)", row['crop_name'])
+        return jsonify({'success': True, 'message': f"Listing '{row['crop_name']}' deleted"}), 200
+    new_status = 'Sold' if row['status'] == 'Available' else 'Available'
+    cursor.execute("UPDATE listings SET status = ?, updated_at = ? WHERE id = ?", (new_status, datetime.now().strftime('%Y-%m-%d %H:%M:%S'), listing_id))
+    conn.commit()
+    conn.close()
+    return jsonify({'success': True, 'status': new_status, 'message': f"Listing marked {new_status}"}), 200
+
+
+@app.route('/api/mobile/admin/users/<int:user_id>', methods=['DELETE'])
+def api_mobile_admin_delete_user(user_id):
+    if not g.user or g.user['role'] != 'admin':
+        return jsonify({'success': False, 'error': 'Administrator authentication required'}), 403
+    if user_id == g.user['id']:
+        return jsonify({'success': False, 'error': 'Cannot delete your own admin account'}), 400
+    conn = get_db()
+    cursor = conn.cursor()
+    target = cursor.execute("SELECT name, email, role FROM users WHERE id = ?", (user_id,)).fetchone()
+    if not target or target['role'] == 'admin':
+        conn.close()
+        return jsonify({'success': False, 'error': 'User not found or cannot delete admin'}), 404
+    cursor.execute("DELETE FROM users WHERE id = ?", (user_id,))
+    conn.commit()
+    conn.close()
+    log_activity("User Deleted (Mobile Admin)", f"{target['name']} ({target['email']})")
+    return jsonify({'success': True, 'message': f"User '{target['name']}' deleted"}), 200
+
+
+@app.route('/api/mobile/admin/users/<int:user_id>/verify', methods=['POST'])
+def api_mobile_admin_verify_user(user_id):
+    if not g.user or g.user['role'] != 'admin':
+        return jsonify({'success': False, 'error': 'Administrator authentication required'}), 403
+    ok, msg = admin_toggle_user_verification(user_id)
+    if ok:
+        log_activity("Admin User Verification Toggle (Mobile)", f"User #{user_id}")
+    return jsonify({'success': ok, 'message': msg}), (200 if ok else 400)
+
+
+@app.route('/api/mobile/admin/users/<int:user_id>/send-verification', methods=['POST'])
+def api_mobile_admin_send_user_verification(user_id):
+    if not g.user or g.user['role'] != 'admin':
+        return jsonify({'success': False, 'error': 'Administrator authentication required'}), 403
+    conn = get_db()
+    target = conn.execute("SELECT id, name, email FROM users WHERE id = ?", (user_id,)).fetchone()
+    conn.close()
+    if not target:
+        return jsonify({'success': False, 'error': 'User not found'}), 404
+    token = generate_user_email_verification_token(target['id'])
+    if not token:
+        return jsonify({'success': False, 'error': 'Failed to generate verification token'}), 500
+    ok, msg = email_service.send_verification_email(target['email'], target['name'], token, base_url=_mobile_base_url())
+    return jsonify({'success': True, 'message': msg or f"Verification email triggered for {target['email']}"}), 200
+
+
+@app.route('/api/mobile/admin/razorpay-config', methods=['POST'])
+def api_mobile_admin_save_razorpay():
+    if not g.user or g.user['role'] != 'admin':
+        return jsonify({'success': False, 'error': 'Administrator authentication required'}), 403
+    data = request.get_json(silent=True) or {}
+    key_id = (data.get('razorpay_key_id') or '').strip()
+    key_secret = (data.get('razorpay_key_secret') or '').strip()
+    webhook_secret = (data.get('razorpay_webhook_secret') or '').strip()
+    effective_secret = key_secret or (get_razorpay_key_secret() or '')
+    if not key_id or not effective_secret:
+        return jsonify({'success': False, 'error': 'Razorpay Key ID and Key Secret are required'}), 400
+    if not (key_id.startswith('rzp_test_') or key_id.startswith('rzp_live_')):
+        return jsonify({'success': False, 'error': 'Key ID must start with rzp_test_ or rzp_live_'}), 400
+    from email_service import set_system_setting
+    set_system_setting('RAZORPAY_KEY_ID', key_id)
+    os.environ['RAZORPAY_KEY_ID'] = key_id
+    if key_secret:
+        set_system_setting('RAZORPAY_KEY_SECRET', key_secret)
+        os.environ['RAZORPAY_KEY_SECRET'] = key_secret
+    if webhook_secret:
+        set_system_setting('RAZORPAY_WEBHOOK_SECRET', webhook_secret)
+        os.environ['RAZORPAY_WEBHOOK_SECRET'] = webhook_secret
+    check = test_razorpay_connection(key_id, effective_secret)
+    return jsonify({'success': True, 'connected': check['connected'], 'message': check['message'], 'mode': get_razorpay_mode()}), 200
+
+
+@app.route('/api/mobile/admin/smtp-config', methods=['POST'])
+def api_mobile_admin_save_smtp():
+    if not g.user or g.user['role'] != 'admin':
+        return jsonify({'success': False, 'error': 'Administrator authentication required'}), 403
+    data = request.get_json(silent=True) or {}
+    server = (data.get('smtp_server') or 'smtp.gmail.com').strip()
+    try:
+        port_num = int(data.get('smtp_port') or 587)
+    except (ValueError, TypeError):
+        port_num = 587
+    username = (data.get('smtp_username') or '').strip()
+    password = (data.get('smtp_password') or '').strip()
+    use_tls = bool(data.get('smtp_use_tls', True))
+    sender_name = (data.get('smtp_sender_name') or 'FarmFresh Rescue Admin').strip()
+    http_api_key = (data.get('http_email_api_key') or '').strip()
+    email_provider = (data.get('email_provider') or 'auto').strip()
+    http_sender_email = (data.get('http_sender_email') or '').strip()
+    ok, msg = email_service.save_smtp_config(
+        server=server, port=port_num, username=username,
+        password=password if password else None, use_tls=use_tls,
+        sender_name=sender_name, http_email_api_key=http_api_key if http_api_key else None,
+        email_provider=email_provider, http_sender_email=http_sender_email
+    )
+    return jsonify({'success': ok, 'message': msg or 'SMTP configuration saved'}), (200 if ok else 400)
+
+
+@app.route('/api/mobile/admin/test-smtp', methods=['POST'])
+def api_mobile_admin_test_smtp():
+    if not g.user or g.user['role'] != 'admin':
+        return jsonify({'success': False, 'error': 'Administrator authentication required'}), 403
+    data = request.get_json(silent=True) or {}
+    recipient = (data.get('recipient_email') or g.user.get('email') or '').strip()
+    ok, msg = email_service.test_smtp_connection(recipient, base_url=_mobile_base_url())
+    return jsonify({'success': ok, 'message': msg, 'recipient': recipient}), 200
+
+
+@app.route('/api/mobile/admin/announcements', methods=['POST'])
+def api_mobile_admin_create_announcement():
+    if not g.user or g.user['role'] != 'admin':
+        return jsonify({'success': False, 'error': 'Administrator authentication required'}), 403
+    data = request.get_json(silent=True) or {}
+    title = (data.get('title') or '').strip()
+    message = (data.get('message') or '').strip()
+    if not title or not message:
+        return jsonify({'success': False, 'error': 'Title and message are required'}), 400
+    try:
+        expires_days = int(data.get('expires_days') or 7)
+    except (ValueError, TypeError):
+        expires_days = 7
+    ok, msg, ann_id = create_broadcast_announcement(
+        title=title, message=message,
+        category=(data.get('category') or 'General').strip(),
+        severity=(data.get('severity') or 'Info').strip(),
+        target_role=(data.get('target_role') or 'all').strip().lower(),
+        target_district=(data.get('target_district') or 'All Tamil Nadu').strip(),
+        action_link=None, action_text=None, expires_days=expires_days,
+        created_by=g.user.get('id')
+    )
+    return jsonify({'success': ok, 'announcement_id': ann_id, 'message': msg}), (201 if ok else 400)
+
+
+@app.route('/api/mobile/admin/announcements/<int:ann_id>/toggle', methods=['POST'])
+def api_mobile_admin_toggle_announcement(ann_id):
+    if not g.user or g.user['role'] != 'admin':
+        return jsonify({'success': False, 'error': 'Administrator authentication required'}), 403
+    ok, msg = toggle_broadcast_announcement_status(ann_id)
+    return jsonify({'success': ok, 'message': msg}), (200 if ok else 400)
+
+
+@app.route('/api/mobile/admin/announcements/<int:ann_id>', methods=['DELETE'])
+def api_mobile_admin_delete_announcement(ann_id):
+    if not g.user or g.user['role'] != 'admin':
+        return jsonify({'success': False, 'error': 'Administrator authentication required'}), 403
+    ok, msg = delete_broadcast_announcement(ann_id)
+    return jsonify({'success': ok, 'message': msg}), (200 if ok else 400)
+
+
+@app.route('/api/mobile/admin/sample-data', methods=['POST'])
+def api_mobile_admin_sample_data():
+    if not g.user or g.user['role'] != 'admin':
+        return jsonify({'success': False, 'error': 'Administrator authentication required'}), 403
+    data = request.get_json(silent=True) or {}
+    action = (data.get('action') or '').strip().lower()
+    from seed_vegetables import remove_sample_data, reset_sample_data
+    if action == 'remove':
+        count = remove_sample_data()
+        log_activity("Sample Data Removed (Mobile Admin)", f"Removed {count} demo listings")
+        return jsonify({'success': True, 'message': f"Removed {count} demo listings"}), 200
+    elif action == 'reset':
+        removed, inserted = reset_sample_data()
+        log_activity("Sample Data Reset (Mobile Admin)", f"Removed {removed}, seeded {inserted}")
+        return jsonify({'success': True, 'message': f"Reset complete: {inserted} demo listings refreshed"}), 200
+    return jsonify({'success': False, 'error': 'Action must be remove or reset'}), 400
 
 # ==========================================
 # Error Handlers

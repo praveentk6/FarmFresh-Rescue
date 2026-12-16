@@ -95,8 +95,20 @@ export function AuthProvider({ children }) {
     setUser(null);
   }
 
+  async function refreshUser() {
+    try {
+      const me = await apiRequest('/api/auth/me');
+      if (me && me.authenticated && me.user) {
+        setUser(me.user);
+        await AsyncStorage.setItem(USER_STORAGE_KEY, JSON.stringify(me.user));
+        return me.user;
+      }
+    } catch (_) {}
+    return null;
+  }
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, loginAdmin, register, logout, setUser }}>
+    <AuthContext.Provider value={{ user, loading, login, loginAdmin, register, logout, setUser, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

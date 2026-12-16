@@ -5,6 +5,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiRequest } from '../config/api';
+import { useLanguage } from '../context/LanguageContext';
 import ProductCard from '../components/ProductCard';
 import { COLORS } from '../theme/theme';
 
@@ -17,6 +18,7 @@ const SORTS = [
 ];
 
 export default function MarketScreen({ route, navigation }) {
+  const { tr } = useLanguage();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
   const [urgentOnly, setUrgentOnly] = useState(Boolean(route?.params?.initialUrgent));
@@ -58,11 +60,11 @@ export default function MarketScreen({ route, navigation }) {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <Text style={styles.title}>
-          {urgentOnly ? '🚨 Urgent Rescue Market' : '🛒 FarmFresh Produce Market'}
+          {urgentOnly ? tr('🚨 Urgent Rescue Market', '🚨 அவசர மீட்பு சந்தை') : tr('🛒 FarmFresh Produce Market', '🛒 பண்ணை விளைபொருள் சந்தை')}
         </Text>
         <TextInput
           style={styles.searchInput}
-          placeholder="Search tomato, mango, onion, district..."
+          placeholder={tr('Search tomato, mango, onion, district...', 'தக்காளி, மாம்பழம், வெங்காயம், மாவட்டம் தேடு...')}
           placeholderTextColor="#94a3b8"
           value={search}
           onChangeText={setSearch}

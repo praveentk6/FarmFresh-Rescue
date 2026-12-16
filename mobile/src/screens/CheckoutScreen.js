@@ -4,8 +4,10 @@ import {
   ActivityIndicator, Alert, Modal, Image, Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { apiRequest, getApiBaseUrl, resolveImageUrl } from '../config/api';
+import { WebView } from 'react-native-webview';
+import { apiRequest, getApiBaseUrl, getAuthToken, resolveImageUrl } from '../config/api';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { COLORS, SHADOW } from '../theme/theme';
 
 const UPI_APPS = ['Google Pay', 'PhonePe', 'Paytm', 'BHIM UPI', 'Other UPI'];
@@ -13,6 +15,7 @@ const UPI_APPS = ['Google Pay', 'PhonePe', 'Paytm', 'BHIM UPI', 'Other UPI'];
 export default function CheckoutScreen({ route, navigation }) {
   const { listing } = route.params;
   const { user } = useAuth();
+  const { tr } = useLanguage();
   const unitPrice = Number(listing.price_per_unit ?? listing.rescue_price ?? 0);
   const maxStock = Math.max(1, Number(listing.available_stock ?? listing.quantity ?? 50));
 
@@ -28,6 +31,10 @@ export default function CheckoutScreen({ route, navigation }) {
   const [upiApp, setUpiApp] = useState('Google Pay');
   const [utrNumber, setUtrNumber] = useState('');
   const [payerUpi, setPayerUpi] = useState('');
+
+  // In-App Razorpay Standard Checkout WebView Modal
+  const [razorpayWebUrl, setRazorpayWebUrl] = useState('');
+  const [activeOrderId, setActiveOrderId] = useState(null);
 
   const deliveryFee = deliveryMode === 'delivery' ? 60 : 0;
   const subtotal = Math.round(qty * unitPrice * 100) / 100;
@@ -70,13 +77,11 @@ export default function CheckoutScreen({ route, navigation }) {
       }
 
       if (payMethod === 'RAZORPAY_WEB') {
-        const checkoutUrl = `${getApiBaseUrl()}/checkout/${ord.order_id}`;
-        await Linking.openURL(checkoutUrl);
-        Alert.alert(
-          'Razorpay Web Checkout Opened',
-          `Order #ORD-${ord.order_id} created. Complete payment in your browser and check My Orders.`,
-          [{ text: 'OK', onPress: () => navigation.navigate('MainTabs', { screen: 'DashboardTab' }) }]
-        );
+        const token = getAuthToken() || '';
+        const nextPath = `/checkout/${ord.order_id}`;
+        const bridgeUrl = `${getApiBaseUrl()}/api/mobile/webview-bridge?token=${encodeURIComponent(token)}&next=${encodeURIComponent(nextPath)}`;
+        setActiveOrderId(ord.order_id);
+        setRazorpayWebUrl(bridgeUrl);
         return;
       }
 
@@ -163,7 +168,7 @@ export default function CheckoutScreen({ route, navigation }) {
 
         {/* Delivery Options */}
         <View style={[styles.card, SHADOW]}>
-          <Text style={styles.cardTitle}>🚚 Delivery Method</Text>
+          <Text style={styles.cardTitle}>🚚 {tr('Delivery Method', 'டெலிவரி முறை')}</Text>
           <TouchableOpacity
             style={[styles.optionCard, deliveryMode === 'pickup' && styles.optionActive]}
             onPress={() => setDeliveryMode('pickup')}
@@ -189,7 +194,7 @@ export default function CheckoutScreen({ route, navigation }) {
 
         {/* Payment Method */}
         <View style={[styles.card, SHADOW]}>
-          <Text style={styles.cardTitle}>💳 Payment Method</Text>
+          <Text style={styles.cardTitle}>💳 {tr('Payment Method', 'கட்டண முறை')}</Text>
 
           <TouchableOpacity
             style={[styles.optionCard, payMethod === 'QR' && styles.optionActive]}
@@ -244,6 +249,38 @@ export default function CheckoutScreen({ route, navigation }) {
           </TouchableOpacity>
         </View>
       </ScrollView>
+
+      {/* In-App Razorpay Standard Checkout WebView Modal */}
+      <Modal visible={Boolean(razorpayWebUrl)} animationType="slide" onRequestClose={() => setRazorpayWebUrl('')}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: '#fff' }}>
+          <View style={styles.modalHeader}>
+            <Text style={{ color: '#fff', fontWeight: '900', fontSize: 15 }}>
+              🔒 Razorpay Checkout {activeOrderId ? `• #ORD-${activeOrderId}` : ''}
+            </Text>
+            <TouchableOpacity
+              onPress={() => {
+                setRazorpayWebUrl('');
+                navigation.navigate('MainTabs', { screen: 'DashboardTab' });
+              }}
+            >
+              <Text style={{ color: '#fff', fontSize: 14, fontWeight: '800' }}>Done ✕</Text>
+            </TouchableOpacity>
+          </View>
+          {Boolean(razorpayWebUrl) && (
+            <WebView
+              source={{ uri: razorpayWebUrl }}
+              javaScriptEnabled
+              domStorageEnabled
+              onNavigationStateChange={(navState) => {
+                if (navState.url && navState.url.includes('/invoice')) {
+                  setRazorpayWebUrl('');
+                  navigation.navigate('InvoiceReceipt', { type: 'order', id: activeOrderId });
+                }
+              }}
+            />
+          )}
+        </SafeAreaView>
+      </Modal>
 
       {/* Scan & Pay Razorpay BHIM UPI QR Modal */}
       <Modal visible={qrModalVisible} animationType="slide" transparent>

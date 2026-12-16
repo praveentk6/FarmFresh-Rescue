@@ -1,12 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   View, Text, ScrollView, StyleSheet, RefreshControl, ActivityIndicator, Alert,
+  TouchableOpacity, Share,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiRequest } from '../config/api';
+import { useLanguage } from '../context/LanguageContext';
 import { COLORS, SHADOW } from '../theme/theme';
 
 export default function WasteAnalyticsScreen() {
+  const { tr } = useLanguage();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -33,6 +36,18 @@ export default function WasteAnalyticsScreen() {
   const maxCatLots = Math.max(1, ...categories.map((c) => Number(c.lots || 0)));
   const maxDistLots = Math.max(1, ...districts.map((d) => Number(d.lots || 0)));
 
+  async function handleExportCsv() {
+    try {
+      const res = await apiRequest('/api/mobile/analytics/export-csv');
+      await Share.share({
+        title: 'FarmFresh Rescue Analytics CSV',
+        message: res.csv || 'No records available.',
+      });
+    } catch (e) {
+      Alert.alert('Export Error', e.message);
+    }
+  }
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView
@@ -41,10 +56,19 @@ export default function WasteAnalyticsScreen() {
       >
         <View style={styles.banner}>
           <Text style={styles.bannerTag}>🌍 LIVE IMPACT TRACKER</Text>
-          <Text style={styles.bannerTitle}>Waste Prevention Analytics</Text>
+          <Text style={styles.bannerTitle}>{tr('Waste Prevention Analytics', 'வீணாக்குதல் தடுப்பு பகுப்பாய்வு')}</Text>
           <Text style={styles.bannerSub}>
-            Real-time Tamil Nadu produce rescued from spoilage &amp; farmer income protected.
+            {tr('Real-time Tamil Nadu produce rescued from spoilage & farmer income protected.', 'தமிழ்நாட்டில் அழுகாமல் மீட்கப்பட்ட விளைபொருட்கள் மற்றும் விவசாயி வருமானம்.')}
           </Text>
+          <TouchableOpacity
+            style={{
+              marginTop: 12, alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.18)',
+              paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10,
+            }}
+            onPress={handleExportCsv}
+          >
+            <Text style={{ color: '#fff', fontSize: 12, fontWeight: '800' }}>📤 Export Analytics CSV</Text>
+          </TouchableOpacity>
         </View>
 
         {loading ? (

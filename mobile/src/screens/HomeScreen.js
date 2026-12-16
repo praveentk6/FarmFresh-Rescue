@@ -6,11 +6,13 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiRequest } from '../config/api';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import ProductCard from '../components/ProductCard';
 import { COLORS, SHADOW } from '../theme/theme';
 
 export default function HomeScreen({ navigation }) {
   const { user } = useAuth();
+  const { lang, toggleLang, tr } = useLanguage();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -41,6 +43,7 @@ export default function HomeScreen({ navigation }) {
   const stats = data?.stats || {};
   const urgentListings = data?.urgent_listings || [];
   const freshListings = data?.fresh_listings || [];
+  const announcements = data?.announcements || [];
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -58,10 +61,24 @@ export default function HomeScreen({ navigation }) {
               <Text style={styles.heroTitle}>FarmFresh Rescue</Text>
               <Text style={styles.heroSub}>Direct Farm Marketplace &bull; Zero Waste</Text>
             </View>
-            <View style={styles.rolePill}>
-              <Text style={styles.rolePillText}>
-                {user?.role === 'admin' ? '🛡️ Admin' : user?.role === 'farmer' ? '👨‍🌾 Seller' : '🛒 Buyer'}
-              </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <TouchableOpacity
+                style={[styles.rolePill, { paddingHorizontal: 9 }]}
+                onPress={toggleLang}
+              >
+                <Text style={styles.rolePillText}>{lang === 'en' ? 'EN | த' : 'த | EN'}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.rolePill}
+                onPress={() => navigation.navigate('Notifications')}
+              >
+                <Text style={styles.rolePillText}>🔔</Text>
+              </TouchableOpacity>
+              <View style={styles.rolePill}>
+                <Text style={styles.rolePillText}>
+                  {user?.role === 'admin' ? '🛡️ Admin' : user?.role === 'farmer' ? '👨‍🌾 Seller' : '🛒 Buyer'}
+                </Text>
+              </View>
             </View>
           </View>
 
@@ -155,17 +172,81 @@ export default function HomeScreen({ navigation }) {
             style={styles.quickPill}
             onPress={() => navigation.navigate('DemandTrends')}
           >
-            <Text style={styles.quickPillText}>📈 Demand Trends</Text>
+            <Text style={styles.quickPillText}>📈 {tr('Demand Trends', 'தேவை கணிப்பு')}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.quickPill, { backgroundColor: COLORS.primarySoft, borderColor: COLORS.primaryBorder }]}
+            onPress={() => navigation.navigate('AiAssistant')}
+          >
+            <Text style={styles.quickPillText}>🤖 {tr('AI Assistant', 'AI உதவியாளர்')}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.quickPill}
+            onPress={() => navigation.navigate('VoiceAssistant')}
+          >
+            <Text style={styles.quickPillText}>🎙️ {tr('Voice AI', 'குரல் AI')}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.quickPill}
+            onPress={() => navigation.navigate('QualityGrading')}
+          >
+            <Text style={styles.quickPillText}>🔬 {tr('Quality Grade', 'தரம்')}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.quickPill}
+            onPress={() => navigation.navigate('LiveMap')}
+          >
+            <Text style={styles.quickPillText}>🗺️ {tr('Live Map', 'வரைபடம்')}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.quickPill}
+            onPress={() => navigation.navigate('WeatherAlerts')}
+          >
+            <Text style={styles.quickPillText}>🌦️ {tr('Weather', 'வானிலை')}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.quickPill}
+            onPress={() => navigation.navigate('Chat')}
+          >
+            <Text style={styles.quickPillText}>💬 {tr('Chat', 'உரையாடல்')}</Text>
           </TouchableOpacity>
           {user?.role === 'farmer' && (
-            <TouchableOpacity
-              style={[styles.quickPill, { backgroundColor: COLORS.primarySoft, borderColor: COLORS.primary }]}
-              onPress={() => navigation.navigate('MeetAndSell')}
-            >
-              <Text style={styles.quickPillText}>🤝 Meet &amp; Sell</Text>
-            </TouchableOpacity>
+            <>
+              <TouchableOpacity
+                style={[styles.quickPill, { backgroundColor: COLORS.primarySoft, borderColor: COLORS.primary }]}
+                onPress={() => navigation.navigate('MeetAndSell')}
+              >
+                <Text style={styles.quickPillText}>🤝 Meet &amp; Sell</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.quickPill}
+                onPress={() => navigation.navigate('FarmerOffers')}
+              >
+                <Text style={styles.quickPillText}>💼 Buyer Needs</Text>
+              </TouchableOpacity>
+            </>
           )}
         </ScrollView>
+
+        {/* Active Platform Announcements */}
+        {announcements.length > 0 && (
+          <View style={{ paddingHorizontal: 16, marginBottom: 14 }}>
+            {announcements.slice(0, 2).map((ann) => (
+              <View
+                key={ann.id}
+                style={{
+                  backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe',
+                  borderRadius: 12, padding: 12, marginBottom: 8,
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '900', color: '#1e40af' }}>
+                  📢 {ann.title}
+                </Text>
+                <Text style={{ fontSize: 12, color: '#1e3a8a', marginTop: 2 }}>{ann.message}</Text>
+              </View>
+            ))}
+          </View>
+        )}
 
         {loading && (
           <View style={{ padding: 30, alignItems: 'center' }}>

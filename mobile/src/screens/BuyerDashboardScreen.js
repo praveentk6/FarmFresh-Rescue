@@ -5,15 +5,22 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiRequest } from '../config/api';
+import { useLanguage } from '../context/LanguageContext';
 import StatusBadge from '../components/StatusBadge';
 import { COLORS, SHADOW } from '../theme/theme';
 
 export default function BuyerDashboardScreen({ navigation }) {
+  const { lang, toggleLang } = useLanguage();
   const [data, setData] = useState(null);
-  const [tab, setTab] = useState('orders'); // orders | meetings | reviews | notifications
-  const [lang, setLang] = useState('en'); // en | ta
+  const [tab, setTab] = useState('orders'); // orders | offers | meetings | payments | favorites | reviews | notifications
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+
+  // Counter Offer Modal
+  const [counterOffer, setCounterOffer] = useState(null);
+  const [counterPrice, setCounterPrice] = useState('');
+  const [counterQty, setCounterQty] = useState('');
+  const [counterNotes, setCounterNotes] = useState('');
 
   // Reschedule Modal
   const [reschMeeting, setReschMeeting] = useState(null);
@@ -152,9 +159,57 @@ export default function BuyerDashboardScreen({ navigation }) {
     }
   }
 
+  async function respondToOffer(offerId, action) {
+    try {
+      const payload = { offer_id: offerId, action };
+      if (action === 'counter') {
+        payload.counter_price = Number(counterPrice);
+        payload.counter_quantity = Number(counterQty);
+        payload.counter_notes = counterNotes.trim();
+      }
+      const res = await apiRequest('/api/offers/respond', { method: 'POST', body: payload });
+      setCounterOffer(null);
+      Alert.alert('Offer Updated', res.message || 'Done');
+      loadDashboard();
+    } catch (e) {
+      Alert.alert('Offer Error', e.message);
+    }
+  }
+
+  async function cancelOrder(orderId) {
+    Alert.alert('Cancel Order?', `Cancel pending order #${orderId}?`, [
+      { text: 'No', style: 'cancel' },
+      {
+        text: 'Yes, Cancel',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            const res = await apiRequest(`/api/mobile/order/${orderId}/cancel`, { method: 'POST', body: {} });
+            Alert.alert('Cancelled', res.message);
+            loadDashboard();
+          } catch (e) {
+            Alert.alert('Error', e.message);
+          }
+        },
+      },
+    ]);
+  }
+
+  async function markAllNotificationsRead() {
+    try {
+      await apiRequest('/api/mobile/notifications/read-all', { method: 'POST', body: {} });
+      loadDashboard();
+    } catch (_) {}
+  }
+
   const stats = data?.stats || {};
   const orders = data?.orders || [];
+  const offers = data?.offers || [];
+  const payments = data?.payments || [];
+  const favorites = data?.favorites || [];
   const meetings = data?.meetings || [];
+  const reschedules = data?.reschedules || [];
+  const directSales = data?.direct_sales || [];
   const reviews = data?.reviews || [];
   const notifications = data?.notifications || [];
 
@@ -186,7 +241,7 @@ export default function BuyerDashboardScreen({ navigation }) {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <TouchableOpacity
               style={styles.langPill}
-              onPress={() => setLang(lang === 'en' ? 'ta' : 'en')}
+              onPress={toggleLang}
             >
               <Text style={styles.langPillText}>{lang === 'en' ? 'EN | தமிழ்' : 'தமிழ் | EN'}</Text>
             </TouchableOpacity>
@@ -256,8 +311,12 @@ export default function BuyerDashboardScreen({ navigation }) {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
           {[
             { key: 'orders', label: `📦 Orders (${orders.length})` },
+            { key: 'offers', label: `💼 Offers (${offers.length})` },
             { key: 'meetings', label: `📅 Meetings (${meetings.length})` },
-            { key: 'reviews', label: `⭐ My Reviews (${reviews.length})` },
+            { key: 'direct', label: `🤝 Direct Sales (${directSales.length})` },
+            { key: 'payments', label: `💳 Payments (${payments.length})` },
+            { key: 'favorites', label: `❤️ Saved (${favorites.length})` },
+            { key: 'reviews', label: `⭐ Reviews (${reviews.length})` },
             { key: 'notifications', label: `🔔 Alerts (${notifications.length})` },
           ].map((t) => (
             <TouchableOpacity
@@ -291,6 +350,25 @@ export default function BuyerDashboardScreen({ navigation }) {
                 </Text>
                 <Text style={styles.meta}>Farmer: {o.farmer_name} ({o.district})</Text>
 
+                <View style={styles.actionRow}>
+                  <TouchableOpacity style={styles.btnBlue} onPress={() => navigation.navigate('OrderTracking', { orderId: o.id })}>
+                    <Text style={styles.btnText}>🚚 Track Order</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.btnGreen} onPress={() => navigation.navigate('Chat', { recipientId: o.farmer_id, recipientName: o.farmer_name, orderId: o.id })}>
+                    <Text style={styles.btnText}>💬 Chat</Text>
+                  </TouchableOpacity>
+                  {o.payment_status === 'Paid' && (
+                    <TouchableOpacity style={styles.btnBlue} onPress={() => navigation.navigate('InvoiceReceipt', { type: 'order', id: o.id })}>
+                      <Text style={styles.btnText}>🧾 Invoice</Text>
+                    </TouchableOpacity>
+                  )}
+                  {['Pending', 'Requested'].includes(o.status) && (
+                    <TouchableOpacity style={styles.btnRed} onPress={() => cancelOrder(o.id)}>
+                      <Text style={styles.btnText}>✕ Cancel</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+
                 {(o.status === 'Delivered' || o.status === 'Completed') && (
                   <TouchableOpacity style={styles.reviewBtn} onPress={() => openNewReview(o)}>
                     <Text style={styles.reviewBtnText}>⭐ Write a Review</Text>
@@ -300,9 +378,59 @@ export default function BuyerDashboardScreen({ navigation }) {
             ))
           )}
 
+          {tab === 'offers' && (
+            offers.length === 0 ? <Text style={styles.empty}>No farmer offers received yet.</Text> :
+            offers.map((off) => (
+              <View key={off.id} style={[styles.card, SHADOW]}>
+                <View style={styles.rowBetween}>
+                  <Text style={styles.cardTitle}>{off.crop_name} • #{off.offer_code}</Text>
+                  <StatusBadge status={off.status} />
+                </View>
+                <Text style={styles.meta}>Farmer: {off.farmer_name} ({off.farmer_district || off.farmer_location})</Text>
+                <Text style={styles.meta}>Offer: {off.quantity} kg @ ₹{off.price_per_kg}/kg</Text>
+                {!!off.quality_description && <Text style={styles.meta}>Quality: {off.quality_description}</Text>}
+                {off.status === 'Pending' && (
+                  <View style={styles.actionRow}>
+                    <TouchableOpacity style={styles.btnGreen} onPress={() => respondToOffer(off.id, 'accept')}>
+                      <Text style={styles.btnText}>✓ Accept</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.btnBlue}
+                      onPress={() => { setCounterOffer(off); setCounterPrice(String(off.price_per_kg)); setCounterQty(String(off.quantity)); setCounterNotes(''); }}
+                    >
+                      <Text style={styles.btnText}>💬 Counter</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.btnRed} onPress={() => respondToOffer(off.id, 'reject')}>
+                      <Text style={styles.btnText}>✕ Reject</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+                {off.order_id && (
+                  <TouchableOpacity style={[styles.btnBlue, { marginTop: 8 }]} onPress={() => navigation.navigate('OrderTracking', { orderId: off.order_id })}>
+                    <Text style={styles.btnText}>🚚 Track Created Order #{off.order_id}</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            ))
+          )}
+
           {tab === 'meetings' && (
-            meetings.length === 0 ? <Text style={styles.empty}>No farm meetings scheduled yet.</Text> :
-            meetings.map((m) => (
+            <>
+              {reschedules.length > 0 && (
+                <View style={[styles.card, SHADOW, { backgroundColor: '#eff6ff', borderColor: '#bfdbfe' }]}>
+                  <Text style={styles.cardTitle}>🔄 Reschedule Requests ({reschedules.length})</Text>
+                  {reschedules.map((rs) => (
+                    <View key={rs.id} style={{ paddingVertical: 6, borderTopWidth: 1, borderColor: '#dbeafe' }}>
+                      <Text style={{ fontWeight: '800', fontSize: 12.5, color: COLORS.text }}>
+                        {rs.product_name || `Meeting #${rs.meeting_id}`} — {rs.status}
+                      </Text>
+                      <Text style={styles.meta}>Proposed: {rs.proposed_date} at {rs.proposed_time} ({rs.reason})</Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+              {meetings.length === 0 ? <Text style={styles.empty}>No farm meetings scheduled yet.</Text> :
+              meetings.map((m) => (
               <View key={m.id} style={[styles.card, SHADOW]}>
                 <View style={styles.rowBetween}>
                   <Text style={styles.cardTitle}>{m.product_name}</Text>
@@ -313,6 +441,9 @@ export default function BuyerDashboardScreen({ navigation }) {
                 <Text style={styles.meta}>📍 {m.meeting_location}</Text>
 
                 <View style={styles.actionRow}>
+                  <TouchableOpacity style={styles.btnBlue} onPress={() => navigation.navigate('MeetingDetail', { meetingId: m.id })}>
+                    <Text style={styles.btnText}>🔍 Inspect / Sale</Text>
+                  </TouchableOpacity>
                   {['Pending', 'Rescheduled'].includes(m.status) && (
                     <TouchableOpacity style={styles.btnGreen} onPress={() => confirmMeeting(m.id)}>
                       <Text style={styles.btnText}>✓ Confirm</Text>
@@ -333,6 +464,76 @@ export default function BuyerDashboardScreen({ navigation }) {
                   )}
                 </View>
               </View>
+            ))
+            }
+            </>
+          )}
+
+          {tab === 'direct' && (
+            directSales.length === 0 ? <Text style={styles.empty}>No completed direct farm purchases yet.</Text> :
+            directSales.map((ds) => (
+              <View key={ds.id} style={[styles.card, SHADOW]}>
+                <View style={styles.rowBetween}>
+                  <Text style={styles.cardTitle}>{ds.product_name} ({ds.receipt_number || `#${ds.id}`})</Text>
+                  <StatusBadge status={ds.status} />
+                </View>
+                <Text style={styles.meta}>Farmer: {ds.farmer_name} &bull; {ds.final_quantity || ds.quantity} kg</Text>
+                <Text style={styles.meta}>Total: ₹{ds.total_amount} &bull; Method: {ds.payment_method}</Text>
+                <View style={styles.actionRow}>
+                  <TouchableOpacity
+                    style={styles.btnGreen}
+                    onPress={() => navigation.navigate('InvoiceReceipt', { type: 'direct_sale', id: ds.id })}
+                  >
+                    <Text style={styles.btnText}>🧾 View Receipt</Text>
+                  </TouchableOpacity>
+                  {ds.meeting_id && (
+                    <TouchableOpacity
+                      style={styles.btnBlue}
+                      onPress={() => navigation.navigate('MeetingDetail', { meetingId: ds.meeting_id })}
+                    >
+                      <Text style={styles.btnText}>🤝 Meeting Details</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              </View>
+            ))
+          )}
+
+          {tab === 'payments' && (
+            payments.length === 0 ? <Text style={styles.empty}>No payment records yet.</Text> :
+            payments.map((p) => (
+              <View key={p.id} style={[styles.card, SHADOW]}>
+                <View style={styles.rowBetween}>
+                  <Text style={styles.cardTitle}>#{p.order_id} • {p.crop_name}</Text>
+                  <StatusBadge status={p.payment_status} />
+                </View>
+                <Text style={styles.meta}>Amount: ₹{Number(p.amount || 0).toFixed(2)} &bull; {p.payment_method}</Text>
+                <Text style={styles.meta}>Ref: {p.transaction_id || p.razorpay_payment_id || 'Pending'}</Text>
+                <View style={styles.actionRow}>
+                  <TouchableOpacity style={styles.btnBlue} onPress={() => navigation.navigate('InvoiceReceipt', { type: 'order', id: p.order_id })}>
+                    <Text style={styles.btnText}>🧾 View Invoice</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ))
+          )}
+
+          {tab === 'favorites' && (
+            favorites.length === 0 ? <Text style={styles.empty}>No favorite farmers saved yet.</Text> :
+            favorites.map((fav) => (
+              <TouchableOpacity
+                key={fav.id}
+                style={[styles.card, SHADOW]}
+                onPress={() => navigation.navigate('SellerProfile', { sellerId: fav.id })}
+              >
+                <View style={styles.rowBetween}>
+                  <Text style={styles.cardTitle}>👨‍🌾 {fav.name}</Text>
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: COLORS.primary }}>
+                    {fav.active_listings_count || 0} lots →
+                  </Text>
+                </View>
+                <Text style={styles.meta}>📍 {fav.location || 'Tamil Nadu'} &bull; 📞 {fav.phone}</Text>
+              </TouchableOpacity>
             ))
           )}
 
@@ -366,15 +567,40 @@ export default function BuyerDashboardScreen({ navigation }) {
 
           {tab === 'notifications' && (
             notifications.length === 0 ? <Text style={styles.empty}>No notifications yet.</Text> :
-            notifications.map((n) => (
-              <View key={n.id} style={[styles.card, SHADOW]}>
-                <Text style={styles.cardTitle}>{n.title}</Text>
-                <Text style={[styles.meta, { marginTop: 4 }]}>{n.message}</Text>
-              </View>
-            ))
+            <>
+              <TouchableOpacity style={[styles.btnBlue, { marginBottom: 10, alignSelf: 'flex-end' }]} onPress={markAllNotificationsRead}>
+                <Text style={styles.btnText}>✓ Mark All Read</Text>
+              </TouchableOpacity>
+              {notifications.map((n) => (
+                <View key={n.id} style={[styles.card, SHADOW]}>
+                  <Text style={styles.cardTitle}>{n.title}</Text>
+                  <Text style={[styles.meta, { marginTop: 4 }]}>{n.message}</Text>
+                </View>
+              ))}
+            </>
           )}
         </ScrollView>
       )}
+
+      {/* Counter Offer Modal */}
+      <Modal visible={Boolean(counterOffer)} transparent animationType="slide">
+        <View style={styles.modalBg}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>💬 Counter Offer — {counterOffer?.crop_name}</Text>
+            <TextInput style={styles.input} placeholder="Counter Price (₹/kg)" keyboardType="numeric" value={counterPrice} onChangeText={setCounterPrice} />
+            <TextInput style={styles.input} placeholder="Counter Quantity (kg)" keyboardType="numeric" value={counterQty} onChangeText={setCounterQty} />
+            <TextInput style={styles.input} placeholder="Notes for Farmer" value={counterNotes} onChangeText={setCounterNotes} />
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+              <TouchableOpacity style={[styles.btnBlue, { flex: 1, paddingVertical: 12 }]} onPress={() => respondToOffer(counterOffer.id, 'counter')}>
+                <Text style={styles.btnText}>Send Counter Offer</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.btnRed, { paddingVertical: 12 }]} onPress={() => setCounterOffer(null)}>
+                <Text style={styles.btnText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* Reschedule Meeting Modal */}
       <Modal visible={Boolean(reschMeeting)} transparent animationType="slide">

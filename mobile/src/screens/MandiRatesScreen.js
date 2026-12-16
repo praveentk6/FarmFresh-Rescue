@@ -5,11 +5,13 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiRequest } from '../config/api';
+import { useLanguage } from '../context/LanguageContext';
 import { COLORS, SHADOW } from '../theme/theme';
 
 const CATEGORIES = ['All', 'Vegetables', 'Fruits', 'Grains & Pulses', 'Spices & Herbs'];
 
 export default function MandiRatesScreen() {
+  const { tr } = useLanguage();
   const [prices, setPrices] = useState([]);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
@@ -59,8 +61,8 @@ export default function MandiRatesScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
-        <Text style={styles.title}>💹 Tamil Nadu Mandi Rates</Text>
-        <Text style={styles.sub}>Live wholesale spot prices across Koyambedu, Ottanchathiram, Pollachi &amp; Madurai.</Text>
+        <Text style={styles.title}>💹 {tr('Tamil Nadu Mandi Rates', 'தமிழ்நாடு மண்டி விலைகள்')}</Text>
+        <Text style={styles.sub}>{tr('Live wholesale spot prices across Koyambedu, Ottanchathiram, Pollachi & Madurai.', 'கோயம்பேடு, ஒட்டன்சத்திரம், பொள்ளாச்சி & மதுரை நேரடி மண்டி விலைகள்.')}</Text>
         <TextInput
           style={styles.search}
           placeholder="Search crop, district, or mandi market..."

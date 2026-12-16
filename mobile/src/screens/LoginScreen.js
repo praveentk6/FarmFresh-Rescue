@@ -5,10 +5,12 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { COLORS, SHADOW } from '../theme/theme';
 
 export default function LoginScreen({ navigation }) {
   const { login } = useAuth();
+  const { lang, toggleLang } = useLanguage();
   const [role, setRole] = useState('buyer');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -36,6 +38,14 @@ export default function LoginScreen({ navigation }) {
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+          <TouchableOpacity
+            style={{ alignSelf: 'flex-end', backgroundColor: '#fff', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: COLORS.border, marginBottom: 6 }}
+            onPress={toggleLang}
+          >
+            <Text style={{ fontSize: 11, fontWeight: '800', color: COLORS.primaryDeep }}>
+              {lang === 'en' ? 'EN | தமிழ்' : 'தமிழ் | EN'}
+            </Text>
+          </TouchableOpacity>
           <View style={styles.logoWrap}>
             <View style={styles.logoBadge}>
               <Text style={styles.logoEmoji}>🌾</Text>
@@ -97,6 +107,15 @@ export default function LoginScreen({ navigation }) {
                 <Text style={{ fontSize: 16 }}>{showPw ? '🙈' : '👁️'}</Text>
               </TouchableOpacity>
             </View>
+
+            <TouchableOpacity
+              style={{ alignSelf: 'flex-end', marginBottom: 14 }}
+              onPress={() => navigation.navigate('ForgotPassword')}
+            >
+              <Text style={{ fontSize: 12.5, fontWeight: '700', color: COLORS.buyerBlue }}>
+                Forgot Password?
+              </Text>
+            </TouchableOpacity>
 
             <TouchableOpacity
               style={[

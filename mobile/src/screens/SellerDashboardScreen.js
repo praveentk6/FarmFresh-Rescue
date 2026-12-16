@@ -5,13 +5,15 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiRequest } from '../config/api';
+import { useLanguage } from '../context/LanguageContext';
+import PhotoPickerModal from '../components/PhotoPickerModal';
 import StatusBadge from '../components/StatusBadge';
 import { COLORS, SHADOW } from '../theme/theme';
 
 export default function SellerDashboardScreen({ navigation }) {
+  const { lang, toggleLang } = useLanguage();
   const [data, setData] = useState(null);
-  const [tab, setTab] = useState('listings'); // listings | orders | meetings | verification | reviews | notifications
-  const [lang, setLang] = useState('en'); // en | ta
+  const [tab, setTab] = useState('listings'); // listings | orders | meetings | rescue | offers | escrow | verification | reviews | notifications
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -21,10 +23,21 @@ export default function SellerDashboardScreen({ navigation }) {
   const [cropName, setCropName] = useState('');
   const [category, setCategory] = useState('Vegetables');
   const [qty, setQty] = useState('100');
+  const [unit, setUnit] = useState('kg');
   const [price, setPrice] = useState('25');
+  const [origPrice, setOrigPrice] = useState('');
+  const [harvestDate, setHarvestDate] = useState('');
+  const [freshnessDate, setFreshnessDate] = useState('');
+  const [villageTown, setVillageTown] = useState('');
+  const [pinCode, setPinCode] = useState('');
+  const [description, setDescription] = useState('');
   const [district, setDistrict] = useState('Coimbatore');
   const [isUrgent, setIsUrgent] = useState(true);
   const [listingStatus, setListingStatus] = useState('Available');
+  const [listingPhotoUri, setListingPhotoUri] = useState('');
+  const [listingPickerOpen, setListingPickerOpen] = useState(false);
+  const [vDocUri, setVDocUri] = useState('');
+  const [vPickerOpen, setVPickerOpen] = useState(false);
 
   // Seller Verification Form state
   const [vName, setVName] = useState('');
@@ -73,10 +86,18 @@ export default function SellerDashboardScreen({ navigation }) {
     setCropName('');
     setCategory('Vegetables');
     setQty('100');
+    setUnit('kg');
     setPrice('25');
+    setOrigPrice('');
+    setHarvestDate(new Date().toISOString().slice(0, 10));
+    setFreshnessDate('');
+    setVillageTown(data?.user?.location || '');
+    setPinCode('');
+    setDescription('');
     setDistrict(data?.user?.district || 'Coimbatore');
     setIsUrgent(true);
     setListingStatus('Available');
+    setListingPhotoUri('');
     setAddModal(true);
   }
 
@@ -85,10 +106,18 @@ export default function SellerDashboardScreen({ navigation }) {
     setCropName(item.crop_name || '');
     setCategory(item.category || 'Vegetables');
     setQty(String(item.quantity || ''));
+    setUnit(item.unit || 'kg');
     setPrice(String(item.price_per_unit || ''));
+    setOrigPrice(item.original_price ? String(item.original_price) : '');
+    setHarvestDate(item.harvest_date || '');
+    setFreshnessDate(item.estimated_freshness_date || '');
+    setVillageTown(item.village_town || '');
+    setPinCode(item.pin_code || '');
+    setDescription(item.description || '');
     setDistrict(item.district || 'Coimbatore');
     setIsUrgent(item.urgency_level === 'Urgent Sale');
     setListingStatus(item.status || 'Available');
+    setListingPhotoUri('');
     setAddModal(true);
   }
 
@@ -98,35 +127,48 @@ export default function SellerDashboardScreen({ navigation }) {
       return;
     }
     try {
+      const common = {
+        crop_name: cropName.trim(),
+        category,
+        quantity: Number(qty),
+        unit: unit.trim() || 'kg',
+        price_per_unit: Number(price),
+        original_price: origPrice ? Number(origPrice) : undefined,
+        harvest_date: harvestDate.trim() || undefined,
+        estimated_freshness_date: freshnessDate.trim() || undefined,
+        village_town: villageTown.trim() || undefined,
+        pin_code: pinCode.trim() || undefined,
+        description: description.trim(),
+        district: district.trim() || 'Coimbatore',
+        urgency_level: isUrgent ? 'Urgent Sale' : 'Normal',
+      };
+      if (listingPhotoUri) common.image_base64 = listingPhotoUri;
+
       if (editingListing) {
         await apiRequest(`/api/mobile/farmer/listings/${editingListing.id}`, {
           method: 'PUT',
-          body: {
-            crop_name: cropName.trim(),
-            quantity: Number(qty),
-            price_per_unit: Number(price),
-            district: district.trim() || 'Coimbatore',
-            urgency_level: isUrgent ? 'Urgent Sale' : 'Normal',
-            status: listingStatus,
-          },
+          body: { ...common, status: listingStatus },
         });
         Alert.alert('✓ Listing Updated', 'Your produce listing has been updated.');
       } else {
         await apiRequest('/api/mobile/farmer/listings', {
           method: 'POST',
-          body: {
-            crop_name: cropName.trim(),
-            category,
-            quantity: Number(qty),
-            price_per_unit: Number(price),
-            district: district.trim() || 'Coimbatore',
-            urgency_level: isUrgent ? 'Urgent Sale' : 'Normal',
-          },
+          body: common,
         });
         Alert.alert('🌱 Listed for Sale!', 'Your produce is now live on FarmFresh Rescue.');
       }
       setAddModal(false);
       setEditingListing(null);
+      loadDashboard();
+    } catch (e) {
+      Alert.alert('Error', e.message);
+    }
+  }
+
+  async function toggleListingStatus(item) {
+    try {
+      const res = await apiRequest(`/api/mobile/farmer/listings/${item.id}/toggle-status`, { method: 'POST', body: {} });
+      Alert.alert('Status Updated', res.message);
       loadDashboard();
     } catch (e) {
       Alert.alert('Error', e.message);
@@ -184,18 +226,20 @@ export default function SellerDashboardScreen({ navigation }) {
     }
     setVSubmitting(true);
     try {
+      const verBody = {
+        seller_name: vName.trim(),
+        mobile_number: vMobile.trim(),
+        email: vEmail.trim(),
+        farm_name: vFarmName.trim(),
+        farm_address: vAddress.trim(),
+        district: vDistrict.trim() || 'Coimbatore',
+        document_type: vDocType,
+        document_number: vDocNumber.trim(),
+      };
+      if (vDocUri) verBody.document_base64 = vDocUri;
       const res = await apiRequest('/api/mobile/farmer/verification', {
         method: 'POST',
-        body: {
-          seller_name: vName.trim(),
-          mobile_number: vMobile.trim(),
-          email: vEmail.trim(),
-          farm_name: vFarmName.trim(),
-          farm_address: vAddress.trim(),
-          district: vDistrict.trim() || 'Coimbatore',
-          document_type: vDocType,
-          document_number: vDocNumber.trim(),
-        },
+        body: verBody,
       });
       Alert.alert('🛡️ Verification Submitted', res.message || 'Your details are now Pending Admin Approval.');
       loadDashboard();
@@ -233,6 +277,10 @@ export default function SellerDashboardScreen({ navigation }) {
   const reschedules = data?.reschedules || [];
   const allReviews = data?.reviews || [];
   const notifications = data?.notifications || [];
+  const offers = data?.offers || [];
+  const rescueProducts = data?.rescue_products || [];
+  const directSales = data?.direct_sales || [];
+  const payments = data?.payments || [];
 
   const filteredReviews = allReviews
     .filter((r) => (starFilter === 0 ? true : Number(r.rating) === starFilter))
@@ -263,7 +311,7 @@ export default function SellerDashboardScreen({ navigation }) {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <TouchableOpacity
               style={styles.langPill}
-              onPress={() => setLang(lang === 'en' ? 'ta' : 'en')}
+              onPress={toggleLang}
             >
               <Text style={styles.langPillText}>{lang === 'en' ? 'EN | தமிழ்' : 'தமிழ் | EN'}</Text>
             </TouchableOpacity>
@@ -338,7 +386,10 @@ export default function SellerDashboardScreen({ navigation }) {
           {[
             { key: 'listings', label: `🥕 Listings (${listings.length})` },
             { key: 'orders', label: `📦 Orders (${orders.length})` },
+            { key: 'rescue', label: `🛒 Rescue (${rescueProducts.length})` },
+            { key: 'offers', label: `💼 Offers (${offers.length})` },
             { key: 'meetings', label: `🔄 Meetings (${reschedules.length})` },
+            { key: 'escrow', label: `💳 Payouts (${payments.length + directSales.length})` },
             { key: 'verification', label: '🛡️ Verification' },
             { key: 'reviews', label: `⭐ Reviews (${allReviews.length})` },
             { key: 'notifications', label: `🔔 Alerts (${notifications.length})` },
@@ -375,8 +426,14 @@ export default function SellerDashboardScreen({ navigation }) {
                   {l.urgency_level === 'Urgent Sale' ? ' • ⚡ Urgent' : ''}
                 </Text>
                 <View style={styles.actionRow}>
+                  <TouchableOpacity style={styles.btnGreen} onPress={() => navigation.navigate('ProductDetail', { listingId: l.id, initialItem: l })}>
+                    <Text style={styles.btnText}>🤖 Match Buyers</Text>
+                  </TouchableOpacity>
                   <TouchableOpacity style={styles.btnBlue} onPress={() => openEditModal(l)}>
                     <Text style={styles.btnText}>✏️ Edit</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.btnAmber} onPress={() => toggleListingStatus(l)}>
+                    <Text style={styles.btnText}>{l.status === 'Available' ? 'Mark Sold' : 'Re-open'}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={styles.btnRed} onPress={() => confirmDeleteListing(l)}>
                     <Text style={styles.btnText}>🗑️ Delete</Text>
@@ -398,6 +455,9 @@ export default function SellerDashboardScreen({ navigation }) {
                 <Text style={styles.meta}>Buyer: {o.buyer_name} ({o.buyer_phone})</Text>
                 <Text style={styles.meta}>Qty: {o.requested_quantity} {o.unit} • ₹{Number(o.total_price || 0).toFixed(0)} • {o.payment_status}</Text>
                 <View style={styles.actionRow}>
+                  <TouchableOpacity style={styles.btnBlue} onPress={() => navigation.navigate('OrderTracking', { orderId: o.id })}>
+                    <Text style={styles.btnText}>🚚 Track / OTP</Text>
+                  </TouchableOpacity>
                   {['Pending', 'Requested'].includes(o.status) && (
                     <TouchableOpacity style={styles.btnBlue} onPress={() => updateOrderStatus(o.id, 'Confirmed')}>
                       <Text style={styles.btnText}>✓ Confirm Order</Text>
@@ -416,6 +476,78 @@ export default function SellerDashboardScreen({ navigation }) {
                 </View>
               </View>
             ))
+          )}
+
+          {/* TAB: RESCUE PRODUCTS SHORTCUT */}
+          {tab === 'rescue' && (
+            <View style={[styles.card, SHADOW]}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.cardTitle}>🛒 Shared Rescue Market ({rescueProducts.length})</Text>
+                <TouchableOpacity style={styles.btnGreen} onPress={() => navigation.navigate('RescueProductsManager')}>
+                  <Text style={styles.btnText}>Manage CRUD →</Text>
+                </TouchableOpacity>
+              </View>
+              {rescueProducts.slice(0, 6).map((rp) => (
+                <View key={rp.id} style={{ paddingVertical: 7, borderBottomWidth: 1, borderColor: '#f1f5f9' }}>
+                  <Text style={{ fontWeight: '800', color: COLORS.text }}>{rp.product_name} ({rp.quantity} kg)</Text>
+                  <Text style={styles.meta}>Rescue ₹{rp.rescue_price}/kg &bull; {rp.status}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {/* TAB: FARMER OFFERS & BUYER REQUIREMENTS */}
+          {tab === 'offers' && (
+            <View style={[styles.card, SHADOW]}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.cardTitle}>💼 Buyer Needs &amp; Your Offers ({offers.length})</Text>
+                <TouchableOpacity style={styles.btnGreen} onPress={() => navigation.navigate('FarmerOffers')}>
+                  <Text style={styles.btnText}>Browse Needs →</Text>
+                </TouchableOpacity>
+              </View>
+              {offers.slice(0, 8).map((off) => (
+                <View key={off.id} style={{ paddingVertical: 8, borderBottomWidth: 1, borderColor: '#f1f5f9' }}>
+                  <Text style={{ fontWeight: '800', color: COLORS.text }}>{off.crop_name} — #{off.offer_code} ({off.status})</Text>
+                  <Text style={styles.meta}>Buyer: {off.buyer_name} &bull; {off.quantity} kg @ ₹{off.price_per_kg}/kg</Text>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {/* TAB: PAYOUTS, ESCROW & DIRECT SALES */}
+          {tab === 'escrow' && (
+            <>
+              <Text style={{ fontSize: 13, fontWeight: '800', color: COLORS.textSecondary, marginBottom: 8 }}>
+                💳 Marketplace Payments ({payments.length})
+              </Text>
+              {payments.map((p) => (
+                <View key={`p-${p.id}`} style={[styles.card, SHADOW]}>
+                  <View style={styles.rowBetween}>
+                    <Text style={styles.cardTitle}>#{p.order_id} • {p.crop_name}</Text>
+                    <StatusBadge status={p.payment_status} />
+                  </View>
+                  <Text style={styles.meta}>₹{p.amount} &bull; Payout: {p.payout_status || 'Pending'}</Text>
+                  <TouchableOpacity style={[styles.btnBlue, { marginTop: 8, alignSelf: 'flex-start' }]} onPress={() => navigation.navigate('InvoiceReceipt', { type: 'order', id: p.order_id })}>
+                    <Text style={styles.btnText}>🧾 Invoice</Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+              <Text style={{ fontSize: 13, fontWeight: '800', color: COLORS.textSecondary, marginVertical: 8 }}>
+                🤝 Direct Farm Sales ({directSales.length})
+              </Text>
+              {directSales.map((ds) => (
+                <View key={`ds-${ds.id}`} style={[styles.card, SHADOW]}>
+                  <View style={styles.rowBetween}>
+                    <Text style={styles.cardTitle}>{ds.product_name} ({ds.receipt_number || `#${ds.id}`})</Text>
+                    <StatusBadge status={ds.status} />
+                  </View>
+                  <Text style={styles.meta}>Buyer: {ds.buyer_name} &bull; ₹{ds.total_amount} ({ds.payment_method})</Text>
+                  <TouchableOpacity style={[styles.btnGreen, { marginTop: 8, alignSelf: 'flex-start' }]} onPress={() => navigation.navigate('InvoiceReceipt', { type: 'direct_sale', id: ds.id })}>
+                    <Text style={styles.btnText}>🧾 Receipt</Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </>
           )}
 
           {/* TAB 3: MEETING RESCHEDULE REQUESTS */}
@@ -488,6 +620,14 @@ export default function SellerDashboardScreen({ navigation }) {
                   <TextInput style={styles.input} placeholder="District (e.g. Coimbatore)" value={vDistrict} onChangeText={setVDistrict} />
                   <TextInput style={styles.input} placeholder="ID Proof Type (Aadhaar / Uzhavar Attai / GST)" value={vDocType} onChangeText={setVDocType} />
                   <TextInput style={styles.input} placeholder="Government ID / License Number" value={vDocNumber} onChangeText={setVDocNumber} />
+                  <TouchableOpacity
+                    style={[styles.urgentToggle, vDocUri && { backgroundColor: COLORS.primarySoft, borderColor: COLORS.primary }]}
+                    onPress={() => setVPickerOpen(true)}
+                  >
+                    <Text style={{ fontWeight: '800', fontSize: 12, color: COLORS.primaryDeep }}>
+                      {vDocUri ? '✅ ID / Farm Proof Photo Attached (Tap to Change)' : '📷 Upload ID / Farm Proof Photo (Optional)'}
+                    </Text>
+                  </TouchableOpacity>
 
                   <TouchableOpacity
                     style={[styles.btnGreen, { paddingVertical: 13, marginTop: 12 }, vSubmitting && { opacity: 0.7 }]}
@@ -594,17 +734,30 @@ export default function SellerDashboardScreen({ navigation }) {
             notifications.length === 0 ? (
               <Text style={styles.empty}>No alerts or notifications yet.</Text>
             ) : (
-              notifications.map((n) => (
-                <View key={n.id} style={[styles.card, SHADOW]}>
-                  <Text style={styles.cardTitle}>{n.title}</Text>
-                  <Text style={styles.meta}>{n.message}</Text>
-                  {!!n.created_at && (
-                    <Text style={[styles.meta, { fontSize: 10, color: COLORS.textMuted }]}>
-                      {String(n.created_at).slice(0, 16)}
-                    </Text>
-                  )}
-                </View>
-              ))
+              <>
+                <TouchableOpacity
+                  style={[styles.btnBlue, { marginBottom: 10, alignSelf: 'flex-end' }]}
+                  onPress={async () => {
+                    try {
+                      await apiRequest('/api/mobile/notifications/read-all', { method: 'POST', body: {} });
+                      loadDashboard();
+                    } catch (_) {}
+                  }}
+                >
+                  <Text style={styles.btnText}>✓ Mark All Read</Text>
+                </TouchableOpacity>
+                {notifications.map((n) => (
+                  <View key={n.id} style={[styles.card, SHADOW]}>
+                    <Text style={styles.cardTitle}>{n.title}</Text>
+                    <Text style={styles.meta}>{n.message}</Text>
+                    {!!n.created_at && (
+                      <Text style={[styles.meta, { fontSize: 10, color: COLORS.textMuted }]}>
+                        {String(n.created_at).slice(0, 16)}
+                      </Text>
+                    )}
+                  </View>
+                ))}
+              </>
             )
           )}
         </ScrollView>
@@ -613,25 +766,55 @@ export default function SellerDashboardScreen({ navigation }) {
       {/* + Sell / Edit Produce Modal */}
       <Modal visible={addModal} transparent animationType="slide">
         <View style={styles.modalBg}>
+          <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>
               {editingListing ? '✏️ Edit Produce Listing' : '🌱 List Fresh Produce for Sale'}
             </Text>
-            <TextInput style={styles.input} placeholder="Crop / Product Name (e.g. Country Tomatoes)" value={cropName} onChangeText={setCropName} />
+            <TextInput style={styles.input} placeholder="Crop / Product Name (e.g. Country Tomatoes) *" value={cropName} onChangeText={setCropName} />
             {!editingListing && (
               <TextInput style={styles.input} placeholder="Category (Vegetables / Fruits / Grains)" value={category} onChangeText={setCategory} />
             )}
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <TextInput style={[styles.input, { flex: 1 }]} placeholder="Quantity (kg)" keyboardType="numeric" value={qty} onChangeText={setQty} />
-              <TextInput style={[styles.input, { flex: 1 }]} placeholder="Price ₹/kg" keyboardType="numeric" value={price} onChangeText={setPrice} />
+              <TextInput style={[styles.input, { flex: 1 }]} placeholder="Quantity *" keyboardType="numeric" value={qty} onChangeText={setQty} />
+              <TextInput style={[styles.input, { flex: 1 }]} placeholder="Unit (kg / Quintal)" value={unit} onChangeText={setUnit} />
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }} contentContainerStyle={{ gap: 6 }}>
+              {['kg', 'Quintal', 'Tonne', 'Bags (25kg)', 'Bags (50kg)'].map((uOpt) => (
+                <TouchableOpacity key={uOpt} style={[styles.chip, unit === uOpt && styles.chipActive]} onPress={() => setUnit(uOpt)}>
+                  <Text style={[styles.chipText, unit === uOpt && { color: '#fff' }]}>{uOpt}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <TextInput style={[styles.input, { flex: 1 }]} placeholder="Selling ₹/unit *" keyboardType="numeric" value={price} onChangeText={setPrice} />
+              <TextInput style={[styles.input, { flex: 1 }]} placeholder="Market MRP ₹ (opt)" keyboardType="numeric" value={origPrice} onChangeText={setOrigPrice} />
+            </View>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <TextInput style={[styles.input, { flex: 1 }]} placeholder="Harvest Date (YYYY-MM-DD)" value={harvestDate} onChangeText={setHarvestDate} />
+              <TextInput style={[styles.input, { flex: 1 }]} placeholder="Best Before (YYYY-MM-DD)" value={freshnessDate} onChangeText={setFreshnessDate} />
+            </View>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <TextInput style={[styles.input, { flex: 1 }]} placeholder="Village / Town" value={villageTown} onChangeText={setVillageTown} />
+              <TextInput style={[styles.input, { flex: 1 }]} placeholder="PIN Code" keyboardType="number-pad" value={pinCode} onChangeText={setPinCode} />
             </View>
             <TextInput style={styles.input} placeholder="District (e.g. Coimbatore)" value={district} onChangeText={setDistrict} />
+            <TextInput style={[styles.input, { height: 64, textAlignVertical: 'top' }]} multiline placeholder="Produce description & grade notes" value={description} onChangeText={setDescription} />
             <TouchableOpacity
               style={[styles.urgentToggle, isUrgent && { backgroundColor: COLORS.urgentSoft, borderColor: COLORS.urgent }]}
               onPress={() => setIsUrgent(!isUrgent)}
             >
               <Text style={{ fontWeight: '800', fontSize: 12, color: isUrgent ? COLORS.urgent : COLORS.textSecondary }}>
                 {isUrgent ? '⚡ Urgent Rescue Sale (Featured Priority)' : '🌱 Standard Fresh Listing (Tap for Urgent)'}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.urgentToggle, listingPhotoUri && { backgroundColor: COLORS.primarySoft, borderColor: COLORS.primary }]}
+              onPress={() => setListingPickerOpen(true)}
+            >
+              <Text style={{ fontWeight: '800', fontSize: 12, color: COLORS.primaryDeep }}>
+                {listingPhotoUri ? '✅ Produce Photo Selected (Tap to Change)' : '📷 Upload Custom Produce Photo (Optional)'}
               </Text>
             </TouchableOpacity>
 
@@ -658,6 +841,7 @@ export default function SellerDashboardScreen({ navigation }) {
               </TouchableOpacity>
             </View>
           </View>
+          </ScrollView>
         </View>
       </Modal>
 
@@ -685,6 +869,18 @@ export default function SellerDashboardScreen({ navigation }) {
           </View>
         </View>
       </Modal>
+      <PhotoPickerModal
+        visible={listingPickerOpen}
+        title="Select Produce Photo"
+        onClose={() => setListingPickerOpen(false)}
+        onPicked={(uri) => setListingPhotoUri(uri)}
+      />
+      <PhotoPickerModal
+        visible={vPickerOpen}
+        title="Upload Farm / ID Proof"
+        onClose={() => setVPickerOpen(false)}
+        onPicked={(uri) => setVDocUri(uri)}
+      />
     </SafeAreaView>
   );
 }

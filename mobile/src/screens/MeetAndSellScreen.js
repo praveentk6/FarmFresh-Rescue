@@ -8,7 +8,7 @@ import { apiRequest } from '../config/api';
 import StatusBadge from '../components/StatusBadge';
 import { COLORS, SHADOW } from '../theme/theme';
 
-export default function MeetAndSellScreen() {
+export default function MeetAndSellScreen({ navigation }) {
   const [meetings, setMeetings] = useState([]);
   const [reschedules, setReschedules] = useState([]);
   const [tab, setTab] = useState('meetings'); // meetings | reschedules
@@ -128,6 +128,12 @@ export default function MeetAndSellScreen() {
                     )}
 
                     <View style={styles.actions}>
+                      <TouchableOpacity
+                        style={styles.btnBlue}
+                        onPress={() => navigation.navigate('MeetingDetail', { meetingId: m.id })}
+                      >
+                        <Text style={styles.btnText}>🔍 Inspect / Negotiate</Text>
+                      </TouchableOpacity>
                       {m.status === 'Pending' && (
                         <>
                           <TouchableOpacity style={styles.btnGreen} onPress={() => respondMeeting(m.id, 'accept')}>

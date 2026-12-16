@@ -5,9 +5,11 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiRequest } from '../config/api';
+import { useLanguage } from '../context/LanguageContext';
 import { COLORS, SHADOW } from '../theme/theme';
 
 export default function DemandTrendsScreen() {
+  const { tr } = useLanguage();
   const [crops, setCrops] = useState([]);
   const [filter, setFilter] = useState('All'); // All | High Demand | Medium Demand | Low Demand
   const [loading, setLoading] = useState(true);
@@ -46,9 +48,9 @@ export default function DemandTrendsScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
-        <Text style={styles.title}>📈 AI Demand Trends</Text>
+        <Text style={styles.title}>📈 {tr('AI Demand Trends', 'AI தேவை கணிப்பு')}</Text>
         <Text style={styles.sub}>
-          Real-time buyer demand score, order velocity &amp; harvest selling guidance for Tamil Nadu farmers.
+          {tr('Real-time buyer demand score, order velocity & harvest selling guidance for Tamil Nadu farmers.', 'தமிழ்நாடு விவசாயிகளுக்கான நேரடி சந்தை தேவை மற்றும் விற்பனை வழிகாட்டி.')}
         </Text>
 
         <View style={styles.summaryRow}>

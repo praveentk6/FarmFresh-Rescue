@@ -4,11 +4,13 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { COLORS } from '../theme/theme';
 
 import LoginScreen from '../screens/LoginScreen';
 import RegisterScreen from '../screens/RegisterScreen';
 import AdminLoginScreen from '../screens/AdminLoginScreen';
+import ForgotPasswordScreen from '../screens/ForgotPasswordScreen';
 import HomeScreen from '../screens/HomeScreen';
 import MarketScreen from '../screens/MarketScreen';
 import ProductDetailScreen from '../screens/ProductDetailScreen';
@@ -24,13 +26,31 @@ import MeetAndSellScreen from '../screens/MeetAndSellScreen';
 import PostRequirementScreen from '../screens/PostRequirementScreen';
 import MeetFarmersScreen from '../screens/MeetFarmersScreen';
 import RescueMarketScreen from '../screens/RescueMarketScreen';
+import RescueProductDetailScreen from '../screens/RescueProductDetailScreen';
 import ProfileScreen from '../screens/ProfileScreen';
+import EditProfileScreen from '../screens/EditProfileScreen';
+import NotificationsScreen from '../screens/NotificationsScreen';
+import AboutScreen from '../screens/AboutScreen';
+import AiAssistantScreen from '../screens/AiAssistantScreen';
+import VoiceAssistantScreen from '../screens/VoiceAssistantScreen';
+import QualityGradingScreen from '../screens/QualityGradingScreen';
+import WeatherAlertsScreen from '../screens/WeatherAlertsScreen';
+import LiveMapScreen from '../screens/LiveMapScreen';
+import TracePassportScreen from '../screens/TracePassportScreen';
+import OrderTrackingScreen from '../screens/OrderTrackingScreen';
+import InvoiceReceiptScreen from '../screens/InvoiceReceiptScreen';
+import ChatScreen from '../screens/ChatScreen';
+import SellerProfileScreen from '../screens/SellerProfileScreen';
+import FarmerOffersScreen from '../screens/FarmerOffersScreen';
+import RescueProductsManagerScreen from '../screens/RescueProductsManagerScreen';
+import MeetingDetailScreen from '../screens/MeetingDetailScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
 function MainTabs() {
   const { user } = useAuth();
+  const { tr } = useLanguage();
   const role = user?.role || 'buyer';
   const isAdmin = role === 'admin';
   const isFarmer = role === 'farmer';
@@ -50,30 +70,27 @@ function MainTabs() {
           <Tab.Screen
             name="AdminHubTab"
             component={AdminDashboardScreen}
-            options={{ tabBarLabel: 'Admin Hub', tabBarIcon: () => <Text style={{ fontSize: 18 }}>🛡️</Text> }}
+            options={{ tabBarLabel: tr('Admin Hub', 'நிர்வாகம்'), tabBarIcon: () => <Text style={{ fontSize: 18 }}>🛡️</Text> }}
           />
           <Tab.Screen
             name="MarketTab"
-            component={isFarmer ? MeetAndSellScreen : MarketScreen}
-            options={{
-              tabBarLabel: isFarmer ? 'Meet & Sell' : 'Market',
-              tabBarIcon: () => <Text style={{ fontSize: 18 }}>{isFarmer ? '🤝' : '🛒'}</Text>,
-            }}
+            component={MarketScreen}
+            options={{ tabBarLabel: tr('Market', 'சந்தை'), tabBarIcon: () => <Text style={{ fontSize: 18 }}>🛒</Text> }}
           />
           <Tab.Screen
             name="AnalyticsTab"
             component={WasteAnalyticsScreen}
-            options={{ tabBarLabel: 'Analytics', tabBarIcon: () => <Text style={{ fontSize: 18 }}>📊</Text> }}
+            options={{ tabBarLabel: tr('Analytics', 'பகுப்பாய்வு'), tabBarIcon: () => <Text style={{ fontSize: 18 }}>📊</Text> }}
           />
           <Tab.Screen
             name="FindBuyersTab"
             component={FindBuyersScreen}
-            options={{ tabBarLabel: 'Buyers', tabBarIcon: () => <Text style={{ fontSize: 18 }}>🤝</Text> }}
+            options={{ tabBarLabel: tr('Buyers', 'வாங்குபவர்'), tabBarIcon: () => <Text style={{ fontSize: 18 }}>🤝</Text> }}
           />
           <Tab.Screen
             name="ProfileTab"
             component={ProfileScreen}
-            options={{ tabBarLabel: 'Profile', tabBarIcon: () => <Text style={{ fontSize: 18 }}>👤</Text> }}
+            options={{ tabBarLabel: tr('Profile', 'சுயவிவரம்'), tabBarIcon: () => <Text style={{ fontSize: 18 }}>👤</Text> }}
           />
         </>
       ) : (
@@ -81,13 +98,13 @@ function MainTabs() {
           <Tab.Screen
             name="HomeTab"
             component={HomeScreen}
-            options={{ tabBarLabel: 'Home', tabBarIcon: () => <Text style={{ fontSize: 18 }}>🌾</Text> }}
+            options={{ tabBarLabel: tr('Home', 'முகப்பு'), tabBarIcon: () => <Text style={{ fontSize: 18 }}>🌾</Text> }}
           />
           <Tab.Screen
             name="MarketTab"
             component={isFarmer ? MeetAndSellScreen : MarketScreen}
             options={{
-              tabBarLabel: isFarmer ? 'Meet & Sell' : 'Market',
+              tabBarLabel: isFarmer ? tr('Meet & Sell', 'நேரடி விற்பனை') : tr('Market', 'சந்தை'),
               tabBarIcon: () => <Text style={{ fontSize: 18 }}>{isFarmer ? '🤝' : '🛒'}</Text>,
             }}
           />
@@ -95,7 +112,7 @@ function MainTabs() {
             name="DashboardTab"
             component={isFarmer ? SellerDashboardScreen : BuyerDashboardScreen}
             options={{
-              tabBarLabel: isFarmer ? 'Seller Hub' : 'Buyer Hub',
+              tabBarLabel: isFarmer ? tr('Seller Hub', 'விவசாயி') : tr('Buyer Hub', 'வாங்குபவர்'),
               tabBarIcon: () => <Text style={{ fontSize: 18 }}>{isFarmer ? '👨‍🌾' : '📦'}</Text>,
             }}
           />
@@ -103,14 +120,14 @@ function MainTabs() {
             name={isFarmer ? 'FindBuyersTab' : 'AnalyticsTab'}
             component={isFarmer ? FindBuyersScreen : WasteAnalyticsScreen}
             options={{
-              tabBarLabel: isFarmer ? 'Find Buyers' : 'Analytics',
-              tabBarIcon: () => <Text style={{ fontSize: 18 }}>{isFarmer ? '🤝' : '📊'}</Text>,
+              tabBarLabel: isFarmer ? tr('Find Buyers', 'வாங்குபவர்கள்') : tr('Analytics', 'பகுப்பாய்வு'),
+              tabBarIcon: () => <Text style={{ fontSize: 18 }}>{isFarmer ? '👥' : '📊'}</Text>,
             }}
           />
           <Tab.Screen
             name="ProfileTab"
             component={ProfileScreen}
-            options={{ tabBarLabel: 'Profile', tabBarIcon: () => <Text style={{ fontSize: 18 }}>👤</Text> }}
+            options={{ tabBarLabel: tr('Profile', 'சுயவிவரம்'), tabBarIcon: () => <Text style={{ fontSize: 18 }}>👤</Text> }}
           />
         </>
       )}
@@ -144,6 +161,7 @@ export default function AppNavigator() {
             <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />
             <Stack.Screen name="Register" component={RegisterScreen} options={{ headerShown: false }} />
             <Stack.Screen name="AdminLogin" component={AdminLoginScreen} options={{ headerShown: false }} />
+            <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} options={{ title: 'Account Recovery' }} />
           </>
         ) : (
           <>
@@ -158,6 +176,24 @@ export default function AppNavigator() {
             <Stack.Screen name="PostRequirement" component={PostRequirementScreen} options={{ title: '+ Post Requirement' }} />
             <Stack.Screen name="MeetFarmers" component={MeetFarmersScreen} options={{ title: 'Meet Farmers' }} />
             <Stack.Screen name="RescueMarket" component={RescueMarketScreen} options={{ title: 'Rescue Market' }} />
+            <Stack.Screen name="RescueProductDetail" component={RescueProductDetailScreen} options={{ title: 'Rescue Product Details' }} />
+
+            <Stack.Screen name="EditProfile" component={EditProfileScreen} options={{ title: 'Edit Profile & Security' }} />
+            <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ title: 'Notifications Center' }} />
+            <Stack.Screen name="About" component={AboutScreen} options={{ title: 'About FarmFresh Rescue' }} />
+            <Stack.Screen name="AiAssistant" component={AiAssistantScreen} options={{ title: 'AI Rescue Assistant' }} />
+            <Stack.Screen name="VoiceAssistant" component={VoiceAssistantScreen} options={{ title: 'Voice Assistant' }} />
+            <Stack.Screen name="QualityGrading" component={QualityGradingScreen} options={{ title: 'AI Quality Grading' }} />
+            <Stack.Screen name="WeatherAlerts" component={WeatherAlertsScreen} options={{ title: 'Agro-Weather Alerts' }} />
+            <Stack.Screen name="LiveMap" component={LiveMapScreen} options={{ title: 'Tamil Nadu Harvest Map' }} />
+            <Stack.Screen name="TracePassport" component={TracePassportScreen} options={{ title: 'Produce Trace Passport' }} />
+            <Stack.Screen name="OrderTracking" component={OrderTrackingScreen} options={{ title: 'Order Tracking' }} />
+            <Stack.Screen name="InvoiceReceipt" component={InvoiceReceiptScreen} options={{ title: 'Invoice / Receipt' }} />
+            <Stack.Screen name="Chat" component={ChatScreen} options={{ title: 'Messages & Chat' }} />
+            <Stack.Screen name="SellerProfile" component={SellerProfileScreen} options={{ title: 'Seller Storefront' }} />
+            <Stack.Screen name="FarmerOffers" component={FarmerOffersScreen} options={{ title: 'Requirements & Offers' }} />
+            <Stack.Screen name="RescueProductsManager" component={RescueProductsManagerScreen} options={{ title: 'My Rescue Products' }} />
+            <Stack.Screen name="MeetingDetail" component={MeetingDetailScreen} options={{ title: 'Meeting & Direct Sale' }} />
           </>
         )}
       </Stack.Navigator>
