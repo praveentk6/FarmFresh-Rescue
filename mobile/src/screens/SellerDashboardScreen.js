@@ -404,6 +404,24 @@ export default function SellerDashboardScreen({ navigation }) {
           </TouchableOpacity>
         </View>
 
+        {/* Direct Urgent Rescue & Meeting Reschedule Quick Bar for Farmer */}
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+          <TouchableOpacity
+            style={styles.urgentQuickBar}
+            onPress={() => navigation?.navigate('RescueProductsManager', { autoOpenAdd: true })}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.urgentQuickText} numberOfLines={1}>⚡ + Add Urgent Rescue</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.reschQuickBar}
+            onPress={() => navigation?.navigate('MeetAndSell')}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.reschQuickText} numberOfLines={1}>🔄 Reschedule ({reschedules.length})</Text>
+          </TouchableOpacity>
+        </View>
+
         <View style={styles.kpiRow}>
           <View style={styles.kpi}><Text style={styles.kpiVal}>{stats.active_listings ?? 0}</Text><Text style={styles.kpiLbl}>Active</Text></View>
           <View style={styles.kpi}><Text style={styles.kpiVal}>{stats.total_orders ?? 0}</Text><Text style={styles.kpiLbl}>Orders</Text></View>
@@ -989,6 +1007,26 @@ const styles = StyleSheet.create({
     minWidth: 18, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4,
   },
   tileBadgeText: { color: '#fff', fontSize: 9, fontWeight: '900' },
+  urgentQuickBar: {
+    flex: 1.2,
+    backgroundColor: COLORS.urgent,
+    paddingVertical: 9,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  urgentQuickText: { color: '#fff', fontSize: 11.5, fontWeight: '900' },
+  reschQuickBar: {
+    flex: 1,
+    backgroundColor: '#eff6ff',
+    borderWidth: 1,
+    borderColor: '#93c5fd',
+    paddingVertical: 9,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  reschQuickText: { color: '#0369a1', fontSize: 11.5, fontWeight: '900' },
   kpiRow: { flexDirection: 'row', gap: 8, marginVertical: 12 },
   kpi: { flex: 1, backgroundColor: '#f8fafc', borderRadius: 10, padding: 8, alignItems: 'center', borderWidth: 1, borderColor: COLORS.border },
   kpiVal: { fontSize: 16, fontWeight: '900', color: COLORS.text },

@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiRequest, resolveImageUrl } from '../config/api';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import ScheduleMeetingModal from '../components/ScheduleMeetingModal';
 import { COLORS, SHADOW } from '../theme/theme';
 
 export default function ProductDetailScreen({ route, navigation }) {
@@ -21,6 +22,7 @@ export default function ProductDetailScreen({ route, navigation }) {
   const [matchedBuyers, setMatchedBuyers] = useState([]);
   const [matchBusy, setMatchBusy] = useState(false);
   const [notifiedIds, setNotifiedIds] = useState({});
+  const [meetOpen, setMeetOpen] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -283,21 +285,39 @@ export default function ProductDetailScreen({ route, navigation }) {
         </View>
       </ScrollView>
 
-      {/* Sticky Bottom Checkout CTA */}
+      {/* Sticky Bottom Checkout + Meet & Sell CTA */}
       <View style={styles.bottomBar}>
         <View>
-          <Text style={{ fontSize: 11, color: COLORS.textMuted, fontWeight: '700' }}>Rescue Price</Text>
-          <Text style={{ fontSize: 20, fontWeight: '900', color: COLORS.primaryDark }}>
+          <Text style={{ fontSize: 10, color: COLORS.textMuted, fontWeight: '700' }}>Price</Text>
+          <Text style={{ fontSize: 18, fontWeight: '900', color: COLORS.primaryDark }}>
             ₹{price.toFixed(0)}/{listing.unit || 'kg'}
           </Text>
         </View>
-        <TouchableOpacity
-          style={styles.buyBtn}
-          onPress={() => navigation.navigate('Checkout', { listing })}
-        >
-          <Text style={styles.buyBtnText}>🛒 {tr('Order & Pay (UPI QR / COD)', 'ஆர்டர் & பணம் செலுத்து')}</Text>
-        </TouchableOpacity>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {user?.role !== 'farmer' && (
+            <TouchableOpacity
+              style={[styles.buyBtn, { backgroundColor: COLORS.buyerBlue, paddingHorizontal: 12 }]}
+              onPress={() => setMeetOpen(true)}
+            >
+              <Text style={styles.buyBtnText}>🤝 Meet &amp; Sell</Text>
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity
+            style={[styles.buyBtn, { paddingHorizontal: 14 }]}
+            onPress={() => navigation.navigate('Checkout', { listing })}
+          >
+            <Text style={styles.buyBtnText}>🛒 {tr('Order', 'ஆர்டர்')}</Text>
+          </TouchableOpacity>
+        </View>
       </View>
+
+      <ScheduleMeetingModal
+        visible={meetOpen}
+        item={listing}
+        isRescueProduct={false}
+        onClose={() => setMeetOpen(false)}
+        onScheduled={() => navigation.navigate('BuyerReschedule')}
+      />
     </SafeAreaView>
   );
 }

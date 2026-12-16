@@ -206,7 +206,7 @@ export default function MeetingDetailScreen({ route, navigation }) {
           <Text style={styles.meta}>⚖️ Requested: {meeting.required_quantity} kg</Text>
 
           <View style={styles.actions}>
-            {user?.role === 'buyer' && ['Pending', 'Confirmed', 'Accepted', 'Rescheduled'].includes(meeting.status) && (
+            {['buyer', 'farmer'].includes(user?.role) && ['Pending', 'Confirmed', 'Accepted', 'Rescheduled', 'Negotiating'].includes(meeting.status) && (
               <TouchableOpacity
                 style={styles.btnBlue}
                 onPress={() => {

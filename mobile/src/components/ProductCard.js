@@ -3,7 +3,7 @@ import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
 import { COLORS, SHADOW } from '../theme/theme';
 import { resolveImageUrl } from '../config/api';
 
-export default function ProductCard({ item, onPress, onOrderNow, compact = false }) {
+export default function ProductCard({ item, onPress, onOrderNow, onMeetSell, compact = false }) {
   const name = item.crop_name || item.product_name || 'Fresh Produce';
   const price = Number(item.price_per_unit ?? item.rescue_price ?? 0);
   const orig = Number(item.original_price ?? 0);
@@ -57,10 +57,21 @@ export default function ProductCard({ item, onPress, onOrderNow, compact = false
           ) : null}
         </View>
 
-        {onOrderNow && (
-          <TouchableOpacity style={styles.orderBtn} onPress={onOrderNow} activeOpacity={0.85}>
-            <Text style={styles.orderBtnText}>🛒 Order / Rescue Now</Text>
-          </TouchableOpacity>
+        {(onOrderNow || onMeetSell) && (
+          <View style={styles.ctaRow}>
+            {onOrderNow && (
+              <TouchableOpacity style={[styles.orderBtn, { flex: 1 }]} onPress={onOrderNow} activeOpacity={0.85}>
+                <Text style={styles.orderBtnText} numberOfLines={1}>
+                  {onMeetSell ? '🛒 Order' : '🛒 Order / Rescue Now'}
+                </Text>
+              </TouchableOpacity>
+            )}
+            {onMeetSell && (
+              <TouchableOpacity style={[styles.meetBtn, { flex: 1 }]} onPress={onMeetSell} activeOpacity={0.85}>
+                <Text style={styles.meetBtnText} numberOfLines={1}>🤝 Meet &amp; Sell</Text>
+              </TouchableOpacity>
+            )}
+          </View>
         )}
       </View>
     </TouchableOpacity>
@@ -185,15 +196,34 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: COLORS.primaryDark,
   },
+  ctaRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
   orderBtn: {
     backgroundColor: COLORS.primary,
     paddingVertical: 9,
+    paddingHorizontal: 6,
     borderRadius: 10,
     alignItems: 'center',
   },
   orderBtnText: {
     color: '#fff',
-    fontSize: 13,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  meetBtn: {
+    backgroundColor: COLORS.buyerSoft,
+    borderWidth: 1,
+    borderColor: COLORS.buyerBorder,
+    paddingVertical: 9,
+    paddingHorizontal: 6,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  meetBtnText: {
+    color: '#0369a1',
+    fontSize: 12,
     fontWeight: '800',
   },
 });

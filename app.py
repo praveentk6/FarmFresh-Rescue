@@ -8103,24 +8103,62 @@ def api_mobile_delete_buyer_requirement(req_id):
 
 @app.route('/api/mobile/meetings/schedule', methods=['POST'])
 def api_mobile_schedule_meeting():
-    """Allow Buyer to schedule a direct Meet & Buy farm visit from React Native."""
+    """Allow Buyer to schedule a direct Meet & Sell farm visit for ANY product (Rescue Product OR Regular/Urgent Listing)."""
     if not g.user or g.user['role'] not in ('buyer', 'admin'):
         return jsonify({'success': False, 'error': 'Buyer authentication required'}), 403
 
     data = request.get_json(silent=True) or {}
     try:
         product_id = int(data.get('product_id') or 0)
+        listing_id = int(data.get('listing_id') or 0)
         qty_val = float(data.get('required_quantity') or 0)
     except (ValueError, TypeError):
-        return jsonify({'success': False, 'error': 'Valid product_id and quantity are required'}), 400
+        return jsonify({'success': False, 'error': 'Valid product or listing ID and quantity are required'}), 400
 
     proposed_date = (data.get('proposed_date') or '').strip()
     proposed_time = (data.get('proposed_time') or '10:00 AM').strip()
     meeting_location = (data.get('meeting_location') or 'Farm Gate').strip()
     buyer_notes = (data.get('buyer_notes') or '').strip()
 
-    if not product_id or qty_val <= 0 or not proposed_date:
-        return jsonify({'success': False, 'error': 'Product, quantity, and proposed date (YYYY-MM-DD) are required'}), 400
+    if (not product_id and not listing_id) or qty_val <= 0 or not proposed_date:
+        return jsonify({'success': False, 'error': 'Product/Listing, positive quantity, and proposed date (YYYY-MM-DD) are required'}), 400
+
+    # If listing_id provided (or product_id not in rescue_products), automatically resolve/create a rescue_products entry
+    if listing_id and not product_id:
+        conn = get_db()
+        lrow = conn.execute("SELECT * FROM listings WHERE id = ?", (listing_id,)).fetchone()
+        if not lrow:
+            conn.close()
+            return jsonify({'success': False, 'error': 'Produce listing not found'}), 404
+        existing_rp = conn.execute(
+            "SELECT id FROM rescue_products WHERE farmer_id = ? AND LOWER(product_name) = LOWER(?) LIMIT 1",
+            (lrow['farmer_id'], lrow['crop_name'])
+        ).fetchone()
+        conn.close()
+        if existing_rp:
+            product_id = existing_rp['id']
+        else:
+            ok_rp, _, new_pid = create_rescue_product(
+                farmer_id=lrow['farmer_id'],
+                product_name=lrow['crop_name'],
+                category=lrow['category'] or 'Vegetables',
+                quantity=str(lrow['quantity'] or 50),
+                original_price=str(lrow['original_price'] or round(float(lrow['price_per_unit'] or 20) * 1.3, 2)),
+                rescue_price=str(lrow['price_per_unit'] or 20),
+                harvest_date=str(lrow['harvest_date'] or date.today().strftime('%Y-%m-%d')),
+                farm_location=lrow['village_town'] or lrow['district'] or 'Farm Gate',
+                district=lrow['district'] or 'Coimbatore',
+                pin_code=lrow['pin_code'] or '641001',
+                description=lrow['description'] or f"Direct farm visit for {lrow['crop_name']}",
+                quality_grade='Grade A',
+                expiry_date=None,
+                photo=lrow['photo'] or resolve_crop_photo(lrow['crop_name'], lrow['category'] or ''),
+                additional_photos=[],
+                whatsapp_number=lrow['whatsapp_number'] or lrow['farmer_phone'] or ''
+            )
+            if not ok_rp or not new_pid:
+                return jsonify({'success': False, 'error': 'Could not prepare direct meeting for this listing'}), 400
+            product_id = new_pid
 
     res = create_direct_meeting(
         buyer_id=g.user['id'],
@@ -8132,9 +8170,11 @@ def api_mobile_schedule_meeting():
         buyer_notes=buyer_notes
     )
     ok, msg = res[0], res[1]
+    meeting_raw = res[2] if len(res) > 2 else None
+    meeting_id = meeting_raw.get('id') if isinstance(meeting_raw, dict) else meeting_raw
     if not ok:
         return jsonify({'success': False, 'error': msg}), 400
-    return jsonify({'success': True, 'message': msg}), 201
+    return jsonify({'success': True, 'message': msg, 'meeting_id': meeting_id, 'meeting': meeting_raw if isinstance(meeting_raw, dict) else None, 'product_id': product_id}), 201
 
 
 # ==========================================
@@ -8707,7 +8747,11 @@ def api_mobile_farmer_rescue_products():
     )
     if not ok:
         return jsonify({'success': False, 'error': msg}), 400
-    return jsonify({'success': True, 'product_id': pid, 'message': 'Rescue product published!'}), 201
+    try:
+        ensure_listing_for_rescue_product(pid)
+    except Exception:
+        pass
+    return jsonify({'success': True, 'product_id': pid, 'message': 'Urgent Rescue product published across Rescue Market & Urgent Rescue!'}), 201
 
 
 @app.route('/api/mobile/farmer/rescue-products/<int:product_id>', methods=['PUT', 'DELETE'])

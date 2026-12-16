@@ -6,13 +6,17 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiRequest, resolveImageUrl } from '../config/api';
 import { useLanguage } from '../context/LanguageContext';
+import { useAuth } from '../context/AuthContext';
+import ScheduleMeetingModal from '../components/ScheduleMeetingModal';
 import { COLORS, SHADOW } from '../theme/theme';
 
 const CATS = ['All', 'Fresh Vegetables', 'Fresh Fruits', 'Other Farm Products'];
 
 export default function RescueMarketScreen({ navigation }) {
+  const { user } = useAuth();
   const { tr } = useLanguage();
   const [products, setProducts] = useState([]);
+  const [meetProd, setMeetProd] = useState(null);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
   const [sort, setSort] = useState('discount'); // discount | price_asc | price_desc
@@ -58,7 +62,17 @@ export default function RescueMarketScreen({ navigation }) {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
-        <Text style={styles.title}>🛒 {tr('Rescue Market', 'மீட்பு சந்தை')}</Text>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+          <Text style={styles.title}>🛒 {tr('Rescue Market', 'மீட்பு சந்தை')}</Text>
+          {user?.role === 'farmer' && (
+            <TouchableOpacity
+              style={{ backgroundColor: COLORS.urgent, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 9 }}
+              onPress={() => navigation.navigate('RescueProductsManager', { autoOpenAdd: true })}
+            >
+              <Text style={{ color: '#fff', fontSize: 11, fontWeight: '800' }}>⚡ + Add Urgent</Text>
+            </TouchableOpacity>
+          )}
+        </View>
         <Text style={styles.sub}>
           {tr('Discounted surplus harvests directly from Tamil Nadu farms — up to 50% off mandi rates.', 'தமிழ்நாடு பண்ணைகளிலிருந்து 50% வரை தள்ளுபடியில் நேரடி விளைபொருட்கள்.')}
         </Text>
@@ -149,12 +163,22 @@ export default function RescueMarketScreen({ navigation }) {
                           <Text style={styles.strike}>₹{Number(p.original_price).toFixed(0)}</Text>
                         )}
                       </View>
-                      <TouchableOpacity
-                        style={styles.orderBtn}
-                        onPress={() => navigation.navigate('Checkout', { listing: listingObj })}
-                      >
-                        <Text style={styles.orderBtnText}>⚡ Order Now</Text>
-                      </TouchableOpacity>
+                      <View style={{ flexDirection: 'row', gap: 5, marginTop: 8 }}>
+                        <TouchableOpacity
+                          style={[styles.orderBtn, { flex: 1, marginTop: 0 }]}
+                          onPress={() => navigation.navigate('Checkout', { listing: listingObj })}
+                        >
+                          <Text style={styles.orderBtnText}>⚡ Order</Text>
+                        </TouchableOpacity>
+                        {user?.role !== 'farmer' && (
+                          <TouchableOpacity
+                            style={[styles.orderBtn, { flex: 1, marginTop: 0, backgroundColor: COLORS.buyerBlue }]}
+                            onPress={() => setMeetProd(p)}
+                          >
+                            <Text style={styles.orderBtnText}>🤝 Meet</Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
                     </View>
                   </TouchableOpacity>
                 );
@@ -163,6 +187,13 @@ export default function RescueMarketScreen({ navigation }) {
           )}
         </ScrollView>
       )}
+      <ScheduleMeetingModal
+        visible={Boolean(meetProd)}
+        item={meetProd}
+        isRescueProduct={true}
+        onClose={() => setMeetProd(null)}
+        onScheduled={() => navigation.navigate('BuyerReschedule')}
+      />
     </SafeAreaView>
   );
 }

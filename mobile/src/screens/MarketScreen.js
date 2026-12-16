@@ -6,7 +6,9 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiRequest } from '../config/api';
 import { useLanguage } from '../context/LanguageContext';
+import { useAuth } from '../context/AuthContext';
 import ProductCard from '../components/ProductCard';
+import ScheduleMeetingModal from '../components/ScheduleMeetingModal';
 import { COLORS } from '../theme/theme';
 
 const CATEGORIES = ['All', 'Vegetables', 'Fruits', 'Grains & Pulses', 'Flowers', 'Other'];
@@ -18,7 +20,9 @@ const SORTS = [
 ];
 
 export default function MarketScreen({ route, navigation }) {
+  const { user } = useAuth();
   const { tr } = useLanguage();
+  const [meetItem, setMeetItem] = useState(null);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
   const [urgentOnly, setUrgentOnly] = useState(Boolean(route?.params?.initialUrgent));
@@ -121,6 +125,7 @@ export default function MarketScreen({ route, navigation }) {
               item={item}
               onPress={() => navigation.navigate('ProductDetail', { listingId: item.id, initialItem: item })}
               onOrderNow={() => navigation.navigate('Checkout', { listing: item })}
+              onMeetSell={user?.role !== 'farmer' ? () => setMeetItem(item) : undefined}
             />
           )}
           ListEmptyComponent={
@@ -132,6 +137,13 @@ export default function MarketScreen({ route, navigation }) {
           }
         />
       )}
+      <ScheduleMeetingModal
+        visible={Boolean(meetItem)}
+        item={meetItem}
+        isRescueProduct={false}
+        onClose={() => setMeetItem(null)}
+        onScheduled={() => navigation.navigate('BuyerReschedule')}
+      />
     </SafeAreaView>
   );
 }

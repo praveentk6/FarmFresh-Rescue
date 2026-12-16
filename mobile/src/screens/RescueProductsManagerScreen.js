@@ -9,7 +9,7 @@ import PhotoPickerModal from '../components/PhotoPickerModal';
 import StatusBadge from '../components/StatusBadge';
 import { COLORS, SHADOW } from '../theme/theme';
 
-export default function RescueProductsManagerScreen() {
+export default function RescueProductsManagerScreen({ route }) {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -43,6 +43,12 @@ export default function RescueProductsManagerScreen() {
   useEffect(() => {
     loadProducts();
   }, [loadProducts]);
+
+  useEffect(() => {
+    if (route?.params?.autoOpenAdd) {
+      openNew();
+    }
+  }, [route?.params?.autoOpenAdd]);
 
   function openNew() {
     setEditing(null);

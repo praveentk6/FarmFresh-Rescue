@@ -8,6 +8,7 @@ import { apiRequest } from '../config/api';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import ProductCard from '../components/ProductCard';
+import ScheduleMeetingModal from '../components/ScheduleMeetingModal';
 import { COLORS, SHADOW } from '../theme/theme';
 
 export default function HomeScreen({ navigation }) {
@@ -17,6 +18,7 @@ export default function HomeScreen({ navigation }) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const [meetItem, setMeetItem] = useState(null);
 
   const fetchHome = useCallback(async () => {
     try {
@@ -156,6 +158,14 @@ export default function HomeScreen({ navigation }) {
               </TouchableOpacity>
             </>
           )}
+          {user?.role === 'farmer' && (
+            <TouchableOpacity
+              style={[styles.quickPill, { backgroundColor: COLORS.urgentSoft, borderColor: COLORS.urgentBorder }]}
+              onPress={() => navigation.navigate('RescueProductsManager', { autoOpenAdd: true })}
+            >
+              <Text style={[styles.quickPillText, { color: COLORS.urgent }]}>⚡ + Add Urgent Rescue</Text>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity
             style={styles.quickPill}
             onPress={() => navigation.navigate('FindBuyers')}
@@ -294,6 +304,7 @@ export default function HomeScreen({ navigation }) {
                   compact
                   onPress={() => navigation.navigate('ProductDetail', { listingId: item.id, initialItem: item })}
                   onOrderNow={() => navigation.navigate('Checkout', { listing: item })}
+                  onMeetSell={user?.role !== 'farmer' ? () => setMeetItem(item) : undefined}
                 />
               )}
             />
@@ -319,11 +330,19 @@ export default function HomeScreen({ navigation }) {
                 item={item}
                 onPress={() => navigation.navigate('ProductDetail', { listingId: item.id, initialItem: item })}
                 onOrderNow={() => navigation.navigate('Checkout', { listing: item })}
+                onMeetSell={user?.role !== 'farmer' ? () => setMeetItem(item) : undefined}
               />
             ))}
           </View>
         )}
       </ScrollView>
+      <ScheduleMeetingModal
+        visible={Boolean(meetItem)}
+        item={meetItem}
+        isRescueProduct={false}
+        onClose={() => setMeetItem(null)}
+        onScheduled={() => navigation.navigate('BuyerReschedule')}
+      />
     </SafeAreaView>
   );
 }
