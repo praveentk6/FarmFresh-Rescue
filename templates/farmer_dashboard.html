@@ -18,7 +18,7 @@
     </div>
     
     <!-- Action Shortcuts -->
-    <div style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
+    <div style="display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center;">
       <a href="{{ url_for('add_listing') }}" class="btn btn-primary btn-lg" id="dashboardAddListingBtn">
         + {{ _t('btn_post_listing') }}
       </a>
@@ -30,6 +30,62 @@
       </a>
     </div>
   </div>
+
+  <!-- Farmer Quick Modules Strip (All Core Farmer Portals + Language & Notifications) -->
+  <section class="farmer-modules-bar" id="farmerQuickModules" aria-label="Farmer Modules" style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 1rem 1.15rem; margin-bottom: 1.5rem; box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);">
+    <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.85rem;">
+      <div style="display: flex; align-items: center; gap: 0.5rem;">
+        <span style="font-size: 1.1rem;">🌾</span>
+        <strong style="font-size: 0.92rem; color: #0f172a; letter-spacing: 0.2px;">
+          {{ 'Farmer Quick Modules' if lang == 'en' else 'விவசாயி விரைவு தொகுதிகள்' }}
+        </strong>
+      </div>
+      <div style="display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
+        <div style="display: inline-flex; align-items: center; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 999px; padding: 2px;">
+          <a href="{{ url_for('set_language', lang_code='en') }}" style="padding: 0.25rem 0.65rem; border-radius: 999px; font-size: 0.76rem; font-weight: 800; text-decoration: none; {% if lang == 'en' %}background:#ffffff;color:#15803d;box-shadow:0 1px 3px rgba(0,0,0,0.08);{% else %}color:#475569;{% endif %}">EN</a>
+          <a href="{{ url_for('set_language', lang_code='ta') }}" style="padding: 0.25rem 0.65rem; border-radius: 999px; font-size: 0.76rem; font-weight: 800; text-decoration: none; {% if lang == 'ta' %}background:#ffffff;color:#15803d;box-shadow:0 1px 3px rgba(0,0,0,0.08);{% else %}color:#475569;{% endif %}">தமிழ்</a>
+        </div>
+        <a href="{{ url_for('notifications_view') }}" style="display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.3rem 0.75rem; border-radius: 999px; background: #fff7ed; border: 1px solid #fed7aa; color: #c2410c; font-size: 0.78rem; font-weight: 800; text-decoration: none;">
+          🔔 <span>{{ 'Alerts' if lang == 'en' else 'அறிவிப்புகள்' }}</span>
+          {% if unread_count > 0 %}
+            <span style="background: #ea580c; color: #ffffff; padding: 1px 6px; border-radius: 999px; font-size: 0.7rem;">{{ unread_count }}</span>
+          {% endif %}
+        </a>
+        <a href="{{ url_for('profile_view') }}" style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.75rem; border-radius: 999px; background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; font-size: 0.78rem; font-weight: 800; text-decoration: none;">
+          <span style="width: 20px; height: 20px; border-radius: 50%; background: #15803d; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 0.7rem;">{{ current_user['name'][0]|upper }}</span>
+          <span>{{ current_user['name'].split()[0] }}</span>
+          <span style="background: #dcfce7; color: #15803d; padding: 1px 6px; border-radius: 6px; font-size: 0.68rem;">Farmer</span>
+        </a>
+      </div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.65rem;">
+      <a href="{{ url_for('add_listing') }}" style="display: flex; align-items: center; gap: 0.55rem; padding: 0.75rem 0.9rem; border-radius: 12px; background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; font-weight: 800; font-size: 0.85rem; text-decoration: none;">
+        <span style="font-size: 1.15rem;">➕</span>
+        <span>+ {{ 'List Produce' if lang == 'en' else 'விளைபொருள் சேர்' }}</span>
+      </a>
+      <a href="#ordersSection" onclick="var b=document.querySelector('[data-farmer-tab=&quot;orders&quot;]'); if(b){b.click(); return false;}" style="display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; padding: 0.75rem 0.9rem; border-radius: 12px; background: #f8fafc; border: 1px solid #e2e8f0; color: #0f172a; font-weight: 800; font-size: 0.85rem; text-decoration: none;">
+        <span style="display:flex;align-items:center;gap:0.45rem;"><span style="font-size: 1.1rem;">📦</span><span>{{ 'My Orders / Enquiries' if lang == 'en' else 'எனது ஆர்டர்கள்' }}</span></span>
+        <span style="background: #e2e8f0; color: #334155; padding: 2px 7px; border-radius: 999px; font-size: 0.72rem;">{{ orders|length }}</span>
+      </a>
+      <a href="{{ url_for('nearby_buyers') }}" style="display: flex; align-items: center; gap: 0.55rem; padding: 0.75rem 0.9rem; border-radius: 12px; background: #f8fafc; border: 1px solid #e2e8f0; color: #0f172a; font-weight: 800; font-size: 0.85rem; text-decoration: none;">
+        <span style="font-size: 1.15rem;">👥</span>
+        <span>{{ 'Find Buyers' if lang == 'en' else 'வாங்குபவர்களை காண்க' }}</span>
+      </a>
+      <a href="{{ url_for('live_market_prices') }}" style="display: flex; align-items: center; gap: 0.55rem; padding: 0.75rem 0.9rem; border-radius: 12px; background: #f8fafc; border: 1px solid #e2e8f0; color: #0f172a; font-weight: 800; font-size: 0.85rem; text-decoration: none;">
+        <span style="font-size: 1.15rem;">💹</span>
+        <span>{{ 'Mandi Rates' if lang == 'en' else 'சந்தை விலை' }}</span>
+      </a>
+      <a href="{{ url_for('demand_prediction') }}" style="display: flex; align-items: center; gap: 0.55rem; padding: 0.75rem 0.9rem; border-radius: 12px; background: #f8fafc; border: 1px solid #e2e8f0; color: #0f172a; font-weight: 800; font-size: 0.85rem; text-decoration: none;">
+        <span style="font-size: 1.15rem;">📈</span>
+        <span>{{ 'Demand Trends' if lang == 'en' else 'தேவை கணிப்பு' }}</span>
+      </a>
+      <a href="{{ url_for('list_direct_meetings') }}" style="display: flex; align-items: center; gap: 0.55rem; padding: 0.75rem 0.9rem; border-radius: 12px; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; font-weight: 800; font-size: 0.85rem; text-decoration: none;">
+        <span style="font-size: 1.15rem;">🤝</span>
+        <span>{{ 'Meet & Sell' if lang == 'en' else 'நேரடி விற்பனை' }}</span>
+      </a>
+    </div>
+  </section>
 
   
   <!-- Platform Announcements & Weather Alert Broadcasts -->

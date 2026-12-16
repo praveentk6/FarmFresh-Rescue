@@ -10,7 +10,8 @@ import { COLORS, SHADOW } from '../theme/theme';
 
 export default function SellerDashboardScreen({ navigation }) {
   const [data, setData] = useState(null);
-  const [tab, setTab] = useState('listings'); // listings | orders | meetings | verification | reviews
+  const [tab, setTab] = useState('listings'); // listings | orders | meetings | verification | reviews | notifications
+  const [lang, setLang] = useState('en'); // en | ta
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -231,6 +232,7 @@ export default function SellerDashboardScreen({ navigation }) {
   const orders = data?.orders || [];
   const reschedules = data?.reschedules || [];
   const allReviews = data?.reviews || [];
+  const notifications = data?.notifications || [];
 
   const filteredReviews = allReviews
     .filter((r) => (starFilter === 0 ? true : Number(r.rating) === starFilter))
@@ -247,43 +249,62 @@ export default function SellerDashboardScreen({ navigation }) {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <View style={styles.rowBetween}>
-          <View>
-            <Text style={styles.title}>👨‍🌾 Seller / Farmer Hub</Text>
-            <Text style={{ fontSize: 12, color: user.is_verified_seller ? COLORS.primaryDark : '#b45309', fontWeight: '700' }}>
+          <View style={{ flex: 1, marginRight: 8 }}>
+            <Text style={styles.title}>
+              👨‍🌾 {lang === 'ta' ? 'விவசாயி தளம்' : 'Farmer Portal'}
+            </Text>
+            <Text style={{ fontSize: 11, color: user.is_verified_seller ? COLORS.primaryDark : '#b45309', fontWeight: '700' }}>
+              {user.name ? `${user.name} • ` : ''}
               {user.is_verified_seller
-                ? '✓ Verified Seller Badge Active'
-                : `🛡️ Verification: ${user.verification_status || 'Not Verified'}`}
+                ? '✓ Verified Seller'
+                : `🛡️ ${user.verification_status || 'Not Verified'}`}
             </Text>
           </View>
-          <TouchableOpacity style={styles.addBtn} onPress={openAddModal}>
-            <Text style={styles.addBtnText}>➕ + List Produce</Text>
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <TouchableOpacity
+              style={styles.langPill}
+              onPress={() => setLang(lang === 'en' ? 'ta' : 'en')}
+            >
+              <Text style={styles.langPillText}>{lang === 'en' ? 'EN | தமிழ்' : 'தமிழ் | EN'}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.bellBtn}
+              onPress={() => setTab('notifications')}
+            >
+              <Text style={{ fontSize: 14 }}>🔔</Text>
+              {notifications.length > 0 && (
+                <View style={styles.bellBadge}>
+                  <Text style={styles.bellBadgeText}>{notifications.length}</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          </View>
         </View>
 
-        {/* Seller Navbar Feature Strip matching Web Header */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }} contentContainerStyle={{ gap: 6 }}>
-          <TouchableOpacity style={styles.sellerNavPill} onPress={openAddModal}>
-            <Text style={styles.sellerNavText}>➕ + List Produce</Text>
+        {/* Farmer Modules Grid (All 6 Modules from Farmer Navbar) */}
+        <View style={styles.moduleGrid}>
+          <TouchableOpacity style={[styles.moduleTile, { backgroundColor: COLORS.primarySoft, borderColor: COLORS.primaryBorder }]} onPress={openAddModal}>
+            <Text style={[styles.moduleText, { color: COLORS.primaryDeep }]}>➕ {lang === 'ta' ? 'விளைபொருள் சேர்' : '+ List Produce'}</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.sellerNavPill} onPress={() => setTab('orders')}>
-            <Text style={styles.sellerNavText}>📦 My Orders / Enquiries</Text>
+          <TouchableOpacity style={styles.moduleTile} onPress={() => setTab('orders')}>
+            <Text style={styles.moduleText}>📦 {lang === 'ta' ? 'ஆர்டர்கள்' : 'My Orders / Enquiries'}</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.sellerNavPill} onPress={() => navigation?.navigate('FindBuyers')}>
-            <Text style={styles.sellerNavText}>👥 Find Buyers</Text>
+          <TouchableOpacity style={styles.moduleTile} onPress={() => navigation?.navigate('FindBuyers')}>
+            <Text style={styles.moduleText}>👥 {lang === 'ta' ? 'வாங்குபவர்கள்' : 'Find Buyers'}</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.sellerNavPill} onPress={() => navigation?.navigate('MandiRates')}>
-            <Text style={styles.sellerNavText}>💹 Mandi Rates</Text>
+          <TouchableOpacity style={styles.moduleTile} onPress={() => navigation?.navigate('MandiRates')}>
+            <Text style={styles.moduleText}>💹 {lang === 'ta' ? 'சந்தை விலை' : 'Mandi Rates'}</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.sellerNavPill} onPress={() => navigation?.navigate('DemandTrends')}>
-            <Text style={styles.sellerNavText}>📈 Demand Trends</Text>
+          <TouchableOpacity style={styles.moduleTile} onPress={() => navigation?.navigate('DemandTrends')}>
+            <Text style={styles.moduleText}>📈 {lang === 'ta' ? 'தேவை கணிப்பு' : 'Demand Trends'}</Text>
           </TouchableOpacity>
           <TouchableOpacity
-            style={[styles.sellerNavPill, { backgroundColor: COLORS.primarySoft, borderColor: COLORS.primary }]}
+            style={[styles.moduleTile, { backgroundColor: '#ecfdf5', borderColor: '#6ee7b7' }]}
             onPress={() => navigation?.navigate('MeetAndSell')}
           >
-            <Text style={[styles.sellerNavText, { color: COLORS.primaryDeep }]}>🤝 Meet &amp; Sell</Text>
+            <Text style={[styles.moduleText, { color: '#065f46' }]}>🤝 {lang === 'ta' ? 'நேரடி விற்பனை' : 'Meet & Sell'}</Text>
           </TouchableOpacity>
-        </ScrollView>
+        </View>
 
         <View style={styles.kpiRow}>
           <View style={styles.kpi}><Text style={styles.kpiVal}>{stats.active_listings ?? 0}</Text><Text style={styles.kpiLbl}>Active</Text></View>
@@ -299,6 +320,7 @@ export default function SellerDashboardScreen({ navigation }) {
             { key: 'meetings', label: `🔄 Meetings (${reschedules.length})` },
             { key: 'verification', label: '🛡️ Verification' },
             { key: 'reviews', label: `⭐ Reviews (${allReviews.length})` },
+            { key: 'notifications', label: `🔔 Alerts (${notifications.length})` },
           ].map((t) => (
             <TouchableOpacity
               key={t.key}
@@ -545,6 +567,25 @@ export default function SellerDashboardScreen({ navigation }) {
               )}
             </>
           )}
+
+          {/* TAB 6: NOTIFICATIONS / ALERTS */}
+          {tab === 'notifications' && (
+            notifications.length === 0 ? (
+              <Text style={styles.empty}>No alerts or notifications yet.</Text>
+            ) : (
+              notifications.map((n) => (
+                <View key={n.id} style={[styles.card, SHADOW]}>
+                  <Text style={styles.cardTitle}>{n.title}</Text>
+                  <Text style={styles.meta}>{n.message}</Text>
+                  {!!n.created_at && (
+                    <Text style={[styles.meta, { fontSize: 10, color: COLORS.textMuted }]}>
+                      {String(n.created_at).slice(0, 16)}
+                    </Text>
+                  )}
+                </View>
+              ))
+            )
+          )}
         </ScrollView>
       )}
 
@@ -634,11 +675,28 @@ const styles = StyleSheet.create({
   title: { fontSize: 19, fontWeight: '900', color: COLORS.text },
   addBtn: { backgroundColor: COLORS.primary, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10 },
   addBtnText: { color: '#fff', fontWeight: '800', fontSize: 13 },
-  sellerNavPill: {
-    backgroundColor: '#f8fafc', borderWidth: 1, borderColor: COLORS.border,
-    paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999,
+  langPill: {
+    backgroundColor: '#f1f5f9', borderWidth: 1, borderColor: '#cbd5e1',
+    paddingHorizontal: 9, paddingVertical: 6, borderRadius: 999,
   },
-  sellerNavText: { fontSize: 11, fontWeight: '800', color: COLORS.text },
+  langPillText: { fontSize: 11, fontWeight: '800', color: COLORS.primaryDeep },
+  bellBtn: {
+    position: 'relative', backgroundColor: '#fff7ed', borderWidth: 1, borderColor: '#fed7aa',
+    width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center',
+  },
+  bellBadge: {
+    position: 'absolute', top: -4, right: -4, backgroundColor: '#ea580c',
+    minWidth: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3,
+  },
+  bellBadgeText: { color: '#fff', fontSize: 9, fontWeight: '900' },
+  moduleGrid: {
+    flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 6, marginTop: 10,
+  },
+  moduleTile: {
+    width: '48.5%', backgroundColor: '#f8fafc', borderWidth: 1, borderColor: COLORS.border,
+    paddingVertical: 8, paddingHorizontal: 10, borderRadius: 10, alignItems: 'center',
+  },
+  moduleText: { fontSize: 11, fontWeight: '800', color: COLORS.text },
   kpiRow: { flexDirection: 'row', gap: 8, marginVertical: 12 },
   kpi: { flex: 1, backgroundColor: '#f8fafc', borderRadius: 10, padding: 8, alignItems: 'center', borderWidth: 1, borderColor: COLORS.border },
   kpiVal: { fontSize: 16, fontWeight: '900', color: COLORS.text },
