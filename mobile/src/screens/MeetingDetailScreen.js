@@ -37,6 +37,12 @@ export default function MeetingDetailScreen({ route, navigation }) {
   const [payRef, setPayRef] = useState('');
   const [payNotes, setPayNotes] = useState('');
 
+  // Buyer Reschedule Modal
+  const [reschOpen, setReschOpen] = useState(false);
+  const [reschDate, setReschDate] = useState('');
+  const [reschTime, setReschTime] = useState('10:30 AM');
+  const [reschReason, setReschReason] = useState('');
+
   const loadMeeting = useCallback(async () => {
     try {
       const res = await apiRequest(`/api/mobile/meeting/${meetingId}`);
@@ -111,6 +117,24 @@ export default function MeetingDetailScreen({ route, navigation }) {
     }
   }
 
+  async function handleBuyerReschedule() {
+    if (!reschDate.trim() || !reschReason.trim()) {
+      Alert.alert('Missing Fields', 'Please enter a new date (YYYY-MM-DD) and reason.');
+      return;
+    }
+    try {
+      await apiRequest(`/api/meetings/${meetingId}/reschedule`, {
+        method: 'POST',
+        body: { proposed_date: reschDate.trim(), proposed_time: reschTime.trim() || '10:30 AM', reason: reschReason.trim() },
+      });
+      setReschOpen(false);
+      Alert.alert('🔄 Reschedule Sent', 'Your reschedule request has been sent to the farmer!');
+      loadMeeting();
+    } catch (e) {
+      Alert.alert('Reschedule Error', e.message);
+    }
+  }
+
   async function handleRecordSale() {
     try {
       const res = await apiRequest(`/api/mobile/meeting/${meetingId}/direct-sale`, {
@@ -182,6 +206,19 @@ export default function MeetingDetailScreen({ route, navigation }) {
           <Text style={styles.meta}>⚖️ Requested: {meeting.required_quantity} kg</Text>
 
           <View style={styles.actions}>
+            {user?.role === 'buyer' && ['Pending', 'Confirmed', 'Accepted', 'Rescheduled'].includes(meeting.status) && (
+              <TouchableOpacity
+                style={styles.btnBlue}
+                onPress={() => {
+                  setReschDate(meeting.proposed_date || new Date(Date.now() + 86400000).toISOString().slice(0, 10));
+                  setReschTime(meeting.proposed_time || '10:30 AM');
+                  setReschReason('');
+                  setReschOpen(true);
+                }}
+              >
+                <Text style={styles.btnText}>🔄 Reschedule</Text>
+              </TouchableOpacity>
+            )}
             <TouchableOpacity
               style={styles.btnGreen}
               onPress={() => navigation.navigate('Chat', { recipientId: peerId, recipientName: peerName, meetingId: meeting.id, mode: 'direct' })}
@@ -272,6 +309,27 @@ export default function MeetingDetailScreen({ route, navigation }) {
           )}
         </View>
       </ScrollView>
+
+      {/* Buyer Reschedule Modal */}
+      <Modal visible={reschOpen} transparent animationType="slide">
+        <View style={styles.modalBg}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>🔄 Reschedule Farm Meeting</Text>
+            <Text style={styles.meta}>Current: {meeting?.proposed_date} • {meeting?.proposed_time}</Text>
+            <TextInput style={styles.input} placeholder="New Date (YYYY-MM-DD) *" value={reschDate} onChangeText={setReschDate} />
+            <TextInput style={styles.input} placeholder="New Time (e.g. 10:30 AM)" value={reschTime} onChangeText={setReschTime} />
+            <TextInput style={[styles.input, { height: 70, textAlignVertical: 'top' }]} multiline placeholder="Reason for rescheduling *" value={reschReason} onChangeText={setReschReason} />
+            <View style={styles.actions}>
+              <TouchableOpacity style={[styles.btnBlue, { flex: 1 }]} onPress={handleBuyerReschedule}>
+                <Text style={styles.btnText}>Submit Reschedule</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.btnRed} onPress={() => setReschOpen(false)}>
+                <Text style={styles.btnText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* Inspection Modal */}
       <Modal visible={inspectOpen} transparent animationType="slide">

@@ -6507,14 +6507,22 @@ def farmer_verification_submit():
         flash("Please select a document type for verification.", "warning")
         return redirect(url_for('farmer_dashboard') + '#verification')
 
-    if 'document_file' not in request.files or not request.files['document_file'].filename:
-        flash("Please upload a valid identity or business verification document (PDF, PNG, JPG).", "warning")
-        return redirect(url_for('farmer_dashboard') + '#verification')
-
-    doc_file = request.files['document_file']
-    saved_doc_path = save_verification_file(doc_file)
-    if not saved_doc_path:
-        flash("Invalid file format. Allowed formats: PDF, PNG, JPG, JPEG.", "danger")
+    sample_cert_key = request.form.get('sample_certificate', '').strip()
+    saved_doc_path = None
+    if 'document_file' in request.files and request.files['document_file'].filename:
+        doc_file = request.files['document_file']
+        saved_doc_path = save_verification_file(doc_file)
+        if not saved_doc_path:
+            flash("Invalid file format. Allowed formats: PDF, PNG, JPG, JPEG.", "danger")
+            return redirect(url_for('farmer_dashboard') + '#verification')
+    elif sample_cert_key in SAMPLE_FARMER_CERTIFICATES:
+        saved_doc_path = SAMPLE_FARMER_CERTIFICATES[sample_cert_key]['file']
+        if not document_type:
+            document_type = SAMPLE_FARMER_CERTIFICATES[sample_cert_key]['doc_type']
+        if not document_number:
+            document_number = SAMPLE_FARMER_CERTIFICATES[sample_cert_key]['sample_number']
+    else:
+        flash("Please upload a valid identity/business document or select a Sample Certification.", "warning")
         return redirect(url_for('farmer_dashboard') + '#verification')
 
     add_doc_path = None
@@ -7546,6 +7554,42 @@ def api_mobile_farmer_delete_listing(listing_id):
     conn.close()
     return jsonify({'success': True, 'message': f"Deleted listing '{row['crop_name']}'"}), 200
 
+SAMPLE_FARMER_CERTIFICATES = {
+    'uzhavar_attai': {
+        'key': 'uzhavar_attai',
+        'title': 'Uzhavar Attai (TN Farmer ID Certificate)',
+        'doc_type': 'Farmer ID / Uzhavar Attai',
+        'sample_number': 'TN-AGRI-UZH-2026-88412',
+        'file': 'uploads/verifications/sample_uzhavar_attai_cert.png',
+    },
+    'organic_farm': {
+        'key': 'organic_farm',
+        'title': 'TNOCD Certified Organic Farm Certificate',
+        'doc_type': 'Organic Farm Certificate (TNOCD)',
+        'sample_number': 'TNOCD-ORG-2026-44109',
+        'file': 'uploads/verifications/sample_organic_farm_cert.png',
+    },
+    'fssai_agri': {
+        'key': 'fssai_agri',
+        'title': 'FSSAI Agri-Business Farm Registration',
+        'doc_type': 'FSSAI / Farm Business License',
+        'sample_number': 'FSSAI-TN-224260009184',
+        'file': 'uploads/verifications/sample_fssai_agri_cert.png',
+    },
+}
+
+@app.route('/api/mobile/sample-certificates', methods=['GET'])
+def api_mobile_sample_certificates():
+    """Return ready-to-attach Sample Farmer Verification Certificates with live image URLs."""
+    base = _mobile_base_url()
+    certs = []
+    for item in SAMPLE_FARMER_CERTIFICATES.values():
+        certs.append({
+            **item,
+            'image_url': f"{base}/static/{item['file']}"
+        })
+    return jsonify({'success': True, 'certificates': certs}), 200
+
 @app.route('/api/mobile/farmer/verification', methods=['POST'])
 def api_mobile_farmer_verification():
     """Submit or re-submit Seller Verification details from React Native."""
@@ -7559,8 +7603,10 @@ def api_mobile_farmer_verification():
     farm_name = (data.get('farm_name') or '').strip()
     farm_address = (data.get('farm_address') or '').strip()
     district = (data.get('district') or g.user.get('district') or 'Coimbatore').strip()
-    document_type = (data.get('document_type') or 'Farmer ID / Uzhavar Attai').strip()
-    document_number = (data.get('document_number') or '').strip()
+    sample_cert_key = (data.get('sample_certificate') or '').strip()
+    sample_info = SAMPLE_FARMER_CERTIFICATES.get(sample_cert_key)
+    document_type = (data.get('document_type') or (sample_info['doc_type'] if sample_info else 'Farmer ID / Uzhavar Attai')).strip()
+    document_number = (data.get('document_number') or (sample_info['sample_number'] if sample_info else '')).strip()
 
     if not seller_name or not mobile_number or not farm_name or not farm_address:
         return jsonify({'success': False, 'error': 'Full name, mobile number, farm/business name, and address are required.'}), 400
@@ -7572,8 +7618,10 @@ def api_mobile_farmer_verification():
         saved_doc = save_base64_image(data.get('document_base64'), folder=VERIFICATIONS_UPLOAD_FOLDER, prefix='verify')
         if saved_doc:
             doc_path = f"uploads/verifications/{saved_doc}"
+    elif sample_info:
+        doc_path = sample_info['file']
     if not doc_path:
-        doc_path = f"mobile_id_ref:{document_number}" if document_number else "mobile_submitted"
+        doc_path = SAMPLE_FARMER_CERTIFICATES['uzhavar_attai']['file']
 
     res = submit_seller_verification(
         farmer_id=g.user['id'],
@@ -7785,7 +7833,9 @@ def api_mobile_admin_dashboard():
         verifications.append(vd)
 
     reviews = [dict(r) for r in get_all_buyer_reviews(limit=80)]
-    pending_verifications = sum(1 for v in verifications if v.get('status') == 'Pending Verification')
+    pending_verifications = sum(
+        1 for v in verifications if v.get('status') in ('Verification Pending', 'Pending Verification')
+    )
     admin_payments = [dict(p) for p in get_admin_payments(limit=100)]
     refund_requests = [p for p in admin_payments if p.get('refund_status') == 'Requested']
     announcements = [dict(a) for a in get_all_broadcast_announcements(limit=100)]

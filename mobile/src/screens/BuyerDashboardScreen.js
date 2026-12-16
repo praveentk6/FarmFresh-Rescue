@@ -74,6 +74,18 @@ export default function BuyerDashboardScreen({ navigation }) {
     }
   }
 
+  function offsetDateStr(days) {
+    const d = new Date(Date.now() + days * 86400000);
+    return d.toISOString().slice(0, 10);
+  }
+
+  function openRescheduleModal(m) {
+    setReschMeeting(m);
+    setNewDate(m?.proposed_date || offsetDateStr(1));
+    setNewTime(m?.proposed_time || '10:30 AM');
+    setReason('');
+  }
+
   async function submitReschedule() {
     if (!newDate.trim() || !reason.trim()) {
       Alert.alert('Missing Fields', 'Please enter a new date (YYYY-MM-DD) and reason.');
@@ -85,7 +97,7 @@ export default function BuyerDashboardScreen({ navigation }) {
         body: { proposed_date: newDate.trim(), proposed_time: newTime.trim(), reason: reason.trim() },
       });
       setReschMeeting(null);
-      Alert.alert('Request Sent', 'Reschedule request sent to the seller!');
+      Alert.alert('🔄 Reschedule Request Sent', 'The farmer has been notified of your new proposed meeting schedule!');
       loadDashboard();
     } catch (e) {
       Alert.alert('Error', e.message);
@@ -311,8 +323,9 @@ export default function BuyerDashboardScreen({ navigation }) {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
           {[
             { key: 'orders', label: `📦 Orders (${orders.length})` },
-            { key: 'offers', label: `💼 Offers (${offers.length})` },
             { key: 'meetings', label: `📅 Meetings (${meetings.length})` },
+            { key: 'reschedules', label: `🔄 Reschedule (${reschedules.length})` },
+            { key: 'offers', label: `💼 Offers (${offers.length})` },
             { key: 'direct', label: `🤝 Direct Sales (${directSales.length})` },
             { key: 'payments', label: `💳 Payments (${payments.length})` },
             { key: 'favorites', label: `❤️ Saved (${favorites.length})` },
@@ -449,10 +462,10 @@ export default function BuyerDashboardScreen({ navigation }) {
                       <Text style={styles.btnText}>✓ Confirm</Text>
                     </TouchableOpacity>
                   )}
-                  {['Pending', 'Confirmed', 'Rescheduled'].includes(m.status) && (
+                  {['Pending', 'Confirmed', 'Accepted', 'Rescheduled'].includes(m.status) && (
                     <TouchableOpacity
                       style={styles.btnBlue}
-                      onPress={() => { setReschMeeting(m); setNewDate(m.proposed_date || ''); setNewTime(m.proposed_time || '10:00 AM'); setReason(''); }}
+                      onPress={() => openRescheduleModal(m)}
                     >
                       <Text style={styles.btnText}>🔄 Reschedule</Text>
                     </TouchableOpacity>
@@ -466,6 +479,68 @@ export default function BuyerDashboardScreen({ navigation }) {
               </View>
             ))
             }
+            </>
+          )}
+
+          {tab === 'reschedules' && (
+            <>
+              <View style={[styles.card, SHADOW, { backgroundColor: '#eff6ff', borderColor: '#bfdbfe' }]}>
+                <Text style={styles.cardTitle}>🔄 Request a Meeting Reschedule</Text>
+                <Text style={styles.meta}>
+                  Select any upcoming farm meeting below to propose a new date and time. The seller will be notified immediately.
+                </Text>
+              </View>
+
+              {meetings.filter((m) => ['Pending', 'Confirmed', 'Accepted', 'Rescheduled'].includes(m.status)).length === 0 ? (
+                <Text style={styles.empty}>No upcoming meetings available to reschedule. Schedule a meeting from Meet Farmers first!</Text>
+              ) : (
+                meetings
+                  .filter((m) => ['Pending', 'Confirmed', 'Accepted', 'Rescheduled'].includes(m.status))
+                  .map((m) => (
+                    <View key={`rs-m-${m.id}`} style={[styles.card, SHADOW]}>
+                      <View style={styles.rowBetween}>
+                        <Text style={styles.cardTitle}>{m.product_name}</Text>
+                        <StatusBadge status={m.status} />
+                      </View>
+                      <Text style={styles.meta}>👨‍🌾 Seller: {m.farmer_name}</Text>
+                      <Text style={styles.meta}>📅 Current: {m.proposed_date} &bull; ⏰ {m.proposed_time}</Text>
+                      <Text style={styles.meta}>📍 {m.meeting_location}</Text>
+                      <View style={styles.actionRow}>
+                        <TouchableOpacity style={[styles.btnBlue, { flex: 1 }]} onPress={() => openRescheduleModal(m)}>
+                          <Text style={styles.btnText}>🔄 Reschedule Meeting</Text>
+                        </TouchableOpacity>
+                        {['Pending', 'Rescheduled'].includes(m.status) && (
+                          <TouchableOpacity style={styles.btnGreen} onPress={() => confirmMeeting(m.id)}>
+                            <Text style={styles.btnText}>✓ Confirm</Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    </View>
+                  ))
+              )}
+
+              <Text style={{ fontSize: 15, fontWeight: '900', color: COLORS.text, marginTop: 8, marginBottom: 8 }}>
+                📜 Reschedule History ({reschedules.length})
+              </Text>
+              {reschedules.length === 0 ? (
+                <Text style={styles.meta}>No reschedule requests submitted yet.</Text>
+              ) : (
+                reschedules.map((rs) => (
+                  <View key={`hist-${rs.id}`} style={[styles.card, SHADOW]}>
+                    <View style={styles.rowBetween}>
+                      <Text style={styles.cardTitle}>{rs.product_name || `Meeting #${rs.meeting_id}`}</Text>
+                      <StatusBadge status={rs.status} />
+                    </View>
+                    {!!rs.original_date && (
+                      <Text style={styles.meta}>Original: {rs.original_date} • {rs.original_time}</Text>
+                    )}
+                    <Text style={[styles.meta, { color: '#0369a1', fontWeight: '700' }]}>
+                      Proposed: 📅 {rs.proposed_date} at ⏰ {rs.proposed_time}
+                    </Text>
+                    <Text style={styles.meta}>Reason: {rs.reason}</Text>
+                  </View>
+                ))
+              )}
             </>
           )}
 
@@ -602,18 +677,64 @@ export default function BuyerDashboardScreen({ navigation }) {
         </View>
       </Modal>
 
-      {/* Reschedule Meeting Modal */}
+      {/* Reschedule Meeting Modal with Quick Date, Time & Reason Presets */}
       <Modal visible={Boolean(reschMeeting)} transparent animationType="slide">
         <View style={styles.modalBg}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>🔄 Reschedule Meeting</Text>
-            <Text style={styles.meta}>Current: {reschMeeting?.proposed_date} • {reschMeeting?.proposed_time}</Text>
+            <Text style={styles.meta}>
+              {reschMeeting?.product_name} • Current: {reschMeeting?.proposed_date} ({reschMeeting?.proposed_time})
+            </Text>
+
+            <Text style={{ fontSize: 11, fontWeight: '800', color: COLORS.textSecondary, marginTop: 10 }}>Quick Date:</Text>
+            <View style={{ flexDirection: 'row', gap: 6, marginTop: 4 }}>
+              {[
+                { lbl: 'Tomorrow', d: offsetDateStr(1) },
+                { lbl: '+2 Days', d: offsetDateStr(2) },
+                { lbl: '+3 Days', d: offsetDateStr(3) },
+              ].map((opt) => (
+                <TouchableOpacity
+                  key={opt.lbl}
+                  style={[styles.presetChip, newDate === opt.d && styles.presetChipActive]}
+                  onPress={() => setNewDate(opt.d)}
+                >
+                  <Text style={[styles.presetChipText, newDate === opt.d && { color: '#fff' }]}>{opt.lbl}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
             <TextInput style={styles.input} placeholder="New Date (YYYY-MM-DD)" value={newDate} onChangeText={setNewDate} />
+
+            <Text style={{ fontSize: 11, fontWeight: '800', color: COLORS.textSecondary, marginTop: 6 }}>Quick Time Slot:</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 4 }} contentContainerStyle={{ gap: 6 }}>
+              {['09:00 AM', '10:30 AM', '02:00 PM', '04:30 PM', '06:00 PM'].map((slot) => (
+                <TouchableOpacity
+                  key={slot}
+                  style={[styles.presetChip, newTime === slot && styles.presetChipActive]}
+                  onPress={() => setNewTime(slot)}
+                >
+                  <Text style={[styles.presetChipText, newTime === slot && { color: '#fff' }]}>{slot}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
             <TextInput style={styles.input} placeholder="New Time (e.g. 11:30 AM)" value={newTime} onChangeText={setNewTime} />
-            <TextInput style={[styles.input, { height: 70 }]} multiline placeholder="Reason for rescheduling *" value={reason} onChangeText={setReason} />
+
+            <Text style={{ fontSize: 11, fontWeight: '800', color: COLORS.textSecondary, marginTop: 6 }}>Quick Reason:</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 4 }} contentContainerStyle={{ gap: 6 }}>
+              {['Transport / Traffic delay', 'Prefer early morning pickup', 'Schedule conflict'].map((r) => (
+                <TouchableOpacity
+                  key={r}
+                  style={[styles.presetChip, reason === r && styles.presetChipActive]}
+                  onPress={() => setReason(r)}
+                >
+                  <Text style={[styles.presetChipText, reason === r && { color: '#fff' }]}>{r}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+            <TextInput style={[styles.input, { height: 68, textAlignVertical: 'top' }]} multiline placeholder="Reason for rescheduling *" value={reason} onChangeText={setReason} />
+
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
               <TouchableOpacity style={[styles.btnBlue, { flex: 1, paddingVertical: 12 }]} onPress={submitReschedule}>
-                <Text style={styles.btnText}>Submit Request</Text>
+                <Text style={styles.btnText}>Submit Reschedule Request</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[styles.btnRed, { paddingVertical: 12 }]} onPress={() => setReschMeeting(null)}>
                 <Text style={styles.btnText}>Cancel</Text>
@@ -727,6 +848,12 @@ const styles = StyleSheet.create({
   modalBg: { flex: 1, backgroundColor: 'rgba(15,23,42,0.7)', justifyContent: 'center', padding: 18 },
   modalCard: { backgroundColor: '#fff', borderRadius: 16, padding: 18 },
   modalTitle: { fontSize: 17, fontWeight: '900', color: COLORS.text, marginBottom: 6 },
+  presetChip: {
+    backgroundColor: '#f1f5f9', borderWidth: 1, borderColor: '#cbd5e1',
+    paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999,
+  },
+  presetChipActive: { backgroundColor: COLORS.buyerBlue, borderColor: COLORS.buyerBlue },
+  presetChipText: { fontSize: 11, fontWeight: '800', color: COLORS.textSecondary },
   input: {
     backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1',
     borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, marginTop: 10, marginBottom: 4,

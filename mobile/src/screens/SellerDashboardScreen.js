@@ -1,10 +1,34 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, RefreshControl,
-  ActivityIndicator, Modal, TextInput, Alert,
+  ActivityIndicator, Modal, TextInput, Alert, Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { apiRequest } from '../config/api';
+import { apiRequest, RENDER_API_URL } from '../config/api';
+
+const SAMPLE_CERTS = [
+  {
+    key: 'uzhavar_attai',
+    label: '🪪 Uzhavar Attai',
+    docType: 'Farmer ID / Uzhavar Attai',
+    refNo: 'TN-AGRI-UZH-2026-88412',
+    image: `${RENDER_API_URL}/static/uploads/verifications/sample_uzhavar_attai_cert.png`,
+  },
+  {
+    key: 'organic_farm',
+    label: '🌿 Organic Farm',
+    docType: 'Organic Farm Certificate (TNOCD)',
+    refNo: 'TNOCD-ORG-2026-44109',
+    image: `${RENDER_API_URL}/static/uploads/verifications/sample_organic_farm_cert.png`,
+  },
+  {
+    key: 'fssai_agri',
+    label: '🏛️ FSSAI Agri',
+    docType: 'FSSAI / Farm Business License',
+    refNo: 'FSSAI-TN-224260009184',
+    image: `${RENDER_API_URL}/static/uploads/verifications/sample_fssai_agri_cert.png`,
+  },
+];
 import { useLanguage } from '../context/LanguageContext';
 import PhotoPickerModal from '../components/PhotoPickerModal';
 import StatusBadge from '../components/StatusBadge';
@@ -38,6 +62,7 @@ export default function SellerDashboardScreen({ navigation }) {
   const [listingPickerOpen, setListingPickerOpen] = useState(false);
   const [vDocUri, setVDocUri] = useState('');
   const [vPickerOpen, setVPickerOpen] = useState(false);
+  const [vSampleCert, setVSampleCert] = useState('uzhavar_attai');
 
   // Seller Verification Form state
   const [vName, setVName] = useState('');
@@ -236,12 +261,16 @@ export default function SellerDashboardScreen({ navigation }) {
         document_type: vDocType,
         document_number: vDocNumber.trim(),
       };
-      if (vDocUri) verBody.document_base64 = vDocUri;
+      if (vDocUri) {
+        verBody.document_base64 = vDocUri;
+      } else if (vSampleCert) {
+        verBody.sample_certificate = vSampleCert;
+      }
       const res = await apiRequest('/api/mobile/farmer/verification', {
         method: 'POST',
         body: verBody,
       });
-      Alert.alert('🛡️ Verification Submitted', res.message || 'Your details are now Pending Admin Approval.');
+      Alert.alert('🛡️ Verification Submitted', res.message || 'Your certificate has been sent to the Admin Dashboard for approval!');
       loadDashboard();
     } catch (e) {
       Alert.alert('Verification Error', e.message);
@@ -598,10 +627,10 @@ export default function SellerDashboardScreen({ navigation }) {
                     Reason: {verification.rejection_reason || 'Please check your farm/ID details and resubmit.'}
                   </Text>
                 </View>
-              ) : verification?.status === 'Pending Verification' ? (
+              ) : ['Verification Pending', 'Pending Verification'].includes(verification?.status) ? (
                 <View style={[styles.statusBox, { backgroundColor: '#fef3c7', borderColor: '#fcd34d' }]}>
                   <Text style={{ fontWeight: '800', color: '#92400e', fontSize: 13 }}>
-                    ⏳ Under Admin Review — Verified badge will activate automatically once approved by Admin.
+                    ⏳ Under Admin Review — Your certification is visible in the Admin Dashboard. Verified badge activates automatically once approved!
                   </Text>
                 </View>
               ) : (
@@ -625,9 +654,39 @@ export default function SellerDashboardScreen({ navigation }) {
                     onPress={() => setVPickerOpen(true)}
                   >
                     <Text style={{ fontWeight: '800', fontSize: 12, color: COLORS.primaryDeep }}>
-                      {vDocUri ? '✅ ID / Farm Proof Photo Attached (Tap to Change)' : '📷 Upload ID / Farm Proof Photo (Optional)'}
+                      {vDocUri ? '✅ Custom ID / Farm Proof Photo Attached (Tap to Change)' : '📷 Upload Custom ID / Farm Proof Photo'}
                     </Text>
                   </TouchableOpacity>
+
+                  {/* Sample Farmer Certifications Picker (1-Tap Attach -> Reflected in Admin Dashboard) */}
+                  <View style={styles.sampleCertBox}>
+                    <Text style={{ fontSize: 12, fontWeight: '900', color: COLORS.primaryDeep, marginBottom: 4 }}>
+                      📜 Or Select Sample Farmer Certification (Reflected on Admin Dashboard):
+                    </Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 4 }}>
+                      {SAMPLE_CERTS.map((sc) => {
+                        const active = !vDocUri && vSampleCert === sc.key;
+                        return (
+                          <TouchableOpacity
+                            key={sc.key}
+                            style={[styles.sampleCertCard, active && styles.sampleCertCardActive]}
+                            onPress={() => {
+                              setVDocUri('');
+                              setVSampleCert(sc.key);
+                              setVDocType(sc.docType);
+                              setVDocNumber(sc.refNo);
+                            }}
+                          >
+                            <Image source={{ uri: sc.image }} style={styles.sampleCertThumb} resizeMode="cover" />
+                            <Text style={[styles.sampleCertLbl, active && { color: COLORS.primaryDeep }]} numberOfLines={1}>
+                              {active ? '✓ ' : ''}{sc.label}
+                            </Text>
+                            <Text style={{ fontSize: 9, color: COLORS.textMuted }} numberOfLines={1}>{sc.refNo}</Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+                  </View>
 
                   <TouchableOpacity
                     style={[styles.btnGreen, { paddingVertical: 13, marginTop: 12 }, vSubmitting && { opacity: 0.7 }]}
@@ -966,5 +1025,22 @@ const styles = StyleSheet.create({
   urgentToggle: {
     marginTop: 10, padding: 10, borderRadius: 10, borderWidth: 1, borderColor: COLORS.border,
     backgroundColor: '#f8fafc', alignItems: 'center',
+  },
+  sampleCertBox: {
+    marginTop: 10, padding: 10, borderRadius: 12, backgroundColor: COLORS.primarySoft,
+    borderWidth: 1, borderColor: COLORS.primaryBorder,
+  },
+  sampleCertCard: {
+    width: 136, backgroundColor: '#fff', borderRadius: 10, padding: 6,
+    borderWidth: 1.5, borderColor: '#cbd5e1',
+  },
+  sampleCertCardActive: {
+    borderColor: COLORS.primary, backgroundColor: '#ecfdf5',
+  },
+  sampleCertThumb: {
+    width: '100%', height: 74, borderRadius: 6, backgroundColor: '#f1f5f9', marginBottom: 4,
+  },
+  sampleCertLbl: {
+    fontSize: 11, fontWeight: '800', color: COLORS.text,
   },
 });

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, RefreshControl,
-  ActivityIndicator, Modal, TextInput, Alert, Linking,
+  ActivityIndicator, Modal, TextInput, Alert, Linking, Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
@@ -21,9 +21,10 @@ export default function AdminDashboardScreen({ route, navigation }) {
   const [userSearch, setUserSearch] = useState('');
   const [userRoleFilter, setUserRoleFilter] = useState('all');
 
-  // Reject Verification Modal
+  // Reject Verification Modal & Full Certificate Preview Modal
   const [rejectItem, setRejectItem] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
+  const [certPreviewItem, setCertPreviewItem] = useState(null);
 
   // SMTP Broadcast Studio state
   const [bcAudience, setBcAudience] = useState('both'); // both | buyers | farmers | single
@@ -421,9 +422,13 @@ export default function AdminDashboardScreen({ route, navigation }) {
   }
 
   const stats = data?.stats || {};
-  const verifications = (data?.verifications || []).filter((v) =>
-    verifFilter === 'All' ? true : v.status === verifFilter
-  );
+  const verifications = (data?.verifications || []).filter((v) => {
+    if (verifFilter === 'All') return true;
+    if (verifFilter === 'Pending Verification') {
+      return ['Verification Pending', 'Pending Verification'].includes(v.status);
+    }
+    return v.status === verifFilter;
+  });
   const users = (data?.users || []).filter((u) => {
     if (userRoleFilter !== 'all' && u.role !== userRoleFilter) return false;
     if (!userSearch.trim()) return true;
@@ -546,13 +551,30 @@ export default function AdminDashboardScreen({ route, navigation }) {
                       </Text>
                     )}
 
+                    {!!v.document_url && (
+                      <TouchableOpacity
+                        style={styles.certThumbWrap}
+                        onPress={() => setCertPreviewItem(v)}
+                        activeOpacity={0.85}
+                      >
+                        <Image
+                          source={{ uri: v.document_url }}
+                          style={styles.certThumbImg}
+                          resizeMode="cover"
+                        />
+                        <Text style={styles.certThumbCaption}>
+                          📜 Tap to inspect full farmer certification
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+
                     <View style={styles.actionRow}>
                       {!!v.document_url && (
                         <TouchableOpacity
                           style={styles.btnBlue}
-                          onPress={() => Linking.openURL(v.document_url)}
+                          onPress={() => setCertPreviewItem(v)}
                         >
-                          <Text style={styles.btnText}>📄 View Proof</Text>
+                          <Text style={styles.btnText}>📄 View Certificate</Text>
                         </TouchableOpacity>
                       )}
                       {v.status !== 'Verified' && (
@@ -1004,6 +1026,60 @@ export default function AdminDashboardScreen({ route, navigation }) {
         </SafeAreaView>
       </Modal>
 
+      {/* Full Farmer Certification Preview Modal */}
+      <Modal visible={Boolean(certPreviewItem)} transparent animationType="fade" onRequestClose={() => setCertPreviewItem(null)}>
+        <View style={styles.modalBg}>
+          <View style={styles.modalCard}>
+            <View style={styles.rowBetween}>
+              <Text style={styles.modalTitle}>📜 Farmer Certification</Text>
+              <TouchableOpacity onPress={() => setCertPreviewItem(null)}>
+                <Text style={{ fontSize: 20, fontWeight: '900', color: COLORS.textMuted }}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.meta}>
+              👨‍🌾 {certPreviewItem?.seller_name} • {certPreviewItem?.farm_name} ({certPreviewItem?.district})
+            </Text>
+            <Text style={styles.meta}>
+              🪪 {certPreviewItem?.document_type}{certPreviewItem?.document_number ? ` • ${certPreviewItem.document_number}` : ''}
+            </Text>
+            {!!certPreviewItem?.document_url && (
+              <Image
+                source={{ uri: certPreviewItem.document_url }}
+                style={styles.certFullImg}
+                resizeMode="contain"
+              />
+            )}
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+              {certPreviewItem?.status !== 'Verified' && (
+                <TouchableOpacity
+                  style={[styles.btnGreen, { flex: 1, paddingVertical: 11 }]}
+                  onPress={() => {
+                    const id = certPreviewItem.id;
+                    setCertPreviewItem(null);
+                    handleReviewVerification(id, 'approve');
+                  }}
+                >
+                  <Text style={styles.btnText}>✓ Approve Seller</Text>
+                </TouchableOpacity>
+              )}
+              {certPreviewItem?.status !== 'Rejected' && (
+                <TouchableOpacity
+                  style={[styles.btnRed, { flex: 1, paddingVertical: 11 }]}
+                  onPress={() => {
+                    const item = certPreviewItem;
+                    setCertPreviewItem(null);
+                    setRejectItem(item);
+                    setRejectReason('');
+                  }}
+                >
+                  <Text style={styles.btnText}>✕ Reject</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       {/* Reject Seller Verification Modal */}
       <Modal visible={Boolean(rejectItem)} transparent animationType="slide">
         <View style={styles.modalBg}>
@@ -1090,4 +1166,14 @@ const styles = StyleSheet.create({
   modalBg: { flex: 1, backgroundColor: 'rgba(15,23,42,0.7)', justifyContent: 'center', padding: 18 },
   modalCard: { backgroundColor: '#fff', borderRadius: 16, padding: 18 },
   modalTitle: { fontSize: 17, fontWeight: '900', color: COLORS.text, marginBottom: 6 },
+  certThumbWrap: {
+    marginTop: 8, borderRadius: 10, overflow: 'hidden', borderWidth: 1, borderColor: '#cbd5e1', backgroundColor: '#f8fafc',
+  },
+  certThumbImg: { width: '100%', height: 140, backgroundColor: '#f1f5f9' },
+  certThumbCaption: {
+    fontSize: 11, fontWeight: '700', color: '#0369a1', textAlign: 'center', paddingVertical: 5, backgroundColor: '#eff6ff',
+  },
+  certFullImg: {
+    width: '100%', height: 260, marginTop: 10, borderRadius: 10, backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#e2e8f0',
+  },
 });
