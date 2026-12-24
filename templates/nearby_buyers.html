@@ -39,10 +39,10 @@
     </div>
   </div>
 
-  <!-- Filter Card (Section 1: Filter by Crop, Location, Quantity, Price) -->
+  <!-- Filter Card (Section 1: Filter by Crop, Location, Business Type, Quantity, Price) -->
   <div class="filter-card" style="margin-bottom: 2rem; background: white; border-radius: var(--radius-lg); border: 1px solid var(--border-subtle); padding: 1.5rem; box-shadow: var(--shadow-sm);">
     <form action="{{ url_for('nearby_buyers') }}" method="GET" id="buyerFilterForm">
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
         <!-- Search Keyword -->
         <div class="filter-group">
           <label class="filter-label" style="font-weight: 700; font-size: 0.8rem; color: #334155; margin-bottom: 0.35rem; display: block;">{{ _t('search_produce') }} / Crop</label>
@@ -52,7 +52,7 @@
         <!-- District Filter -->
         <div class="filter-group">
           <label class="filter-label" style="font-weight: 700; font-size: 0.8rem; color: #334155; margin-bottom: 0.35rem; display: block;">{{ _t('filter_district') }}</label>
-          <select name="district" class="filter-select" style="width: 100%; height: 42px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0.5rem 0.75rem;">
+          <select name="district" class="filter-select" onchange="document.getElementById('buyerFilterForm').submit()" style="width: 100%; height: 42px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0.5rem 0.75rem;">
             <option value="">All Tamil Nadu Districts</option>
             {% for d in tn_districts %}
               <option value="{{ d }}" {% if district_filter == d %}selected{% endif %}>{{ d }}</option>
@@ -63,7 +63,7 @@
         <!-- Buyer Business Type -->
         <div class="filter-group">
           <label class="filter-label" style="font-weight: 700; font-size: 0.8rem; color: #334155; margin-bottom: 0.35rem; display: block;">Buyer Business Type</label>
-          <select name="buyer_type" class="filter-select" style="width: 100%; height: 42px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0.5rem 0.75rem;">
+          <select name="buyer_type" class="filter-select" onchange="document.getElementById('buyerFilterForm').submit()" style="width: 100%; height: 42px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0.5rem 0.75rem;">
             <option value="">All Buyer Types</option>
             {% for btype in buyer_types %}
               <option value="{{ btype }}" {% if buyer_type_filter == btype %}selected{% endif %}>{{ btype }}</option>
@@ -75,8 +75,8 @@
         <div class="filter-group">
           <label class="filter-label" style="font-weight: 700; font-size: 0.8rem; color: #334155; margin-bottom: 0.35rem; display: block;">Quantity Range (kg)</label>
           <div style="display: flex; gap: 0.5rem;">
-            <input type="number" name="min_qty" value="{{ min_qty }}" placeholder="Min" style="width: 50%; height: 42px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0.5rem 0.5rem; font-size: 0.85rem;">
-            <input type="number" name="max_qty" value="{{ max_qty }}" placeholder="Max" style="width: 50%; height: 42px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0.5rem 0.5rem; font-size: 0.85rem;">
+            <input type="number" min="0" step="any" name="min_qty" value="{{ min_qty }}" placeholder="Min" style="width: 50%; height: 42px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0.5rem 0.5rem; font-size: 0.85rem;">
+            <input type="number" min="0" step="any" name="max_qty" value="{{ max_qty }}" placeholder="Max" style="width: 50%; height: 42px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0.5rem 0.5rem; font-size: 0.85rem;">
           </div>
         </div>
 
@@ -84,25 +84,27 @@
         <div class="filter-group">
           <label class="filter-label" style="font-weight: 700; font-size: 0.8rem; color: #334155; margin-bottom: 0.35rem; display: block;">Target Price (₹/kg)</label>
           <div style="display: flex; gap: 0.5rem;">
-            <input type="number" name="min_price" value="{{ min_price }}" placeholder="Min ₹" style="width: 50%; height: 42px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0.5rem 0.5rem; font-size: 0.85rem;">
-            <input type="number" name="max_price" value="{{ max_price }}" placeholder="Max ₹" style="width: 50%; height: 42px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0.5rem 0.5rem; font-size: 0.85rem;">
+            <input type="number" min="0" step="any" name="min_price" value="{{ min_price }}" placeholder="Min ₹" style="width: 50%; height: 42px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0.5rem 0.5rem; font-size: 0.85rem;">
+            <input type="number" min="0" step="any" name="max_price" value="{{ max_price }}" placeholder="Max ₹" style="width: 50%; height: 42px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0.5rem 0.5rem; font-size: 0.85rem;">
           </div>
         </div>
       </div>
 
       <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; border-top: 1px dashed var(--border-subtle); padding-top: 1rem;">
-        <!-- Quick Category Filter Pills -->
+        <!-- Quick Category Filter Pills (Preserve ALL active filters!) -->
         <div style="display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center;">
           <span style="font-size: 0.8rem; font-weight: 700; color: #64748b;">Categories:</span>
-          <a href="{{ url_for('nearby_buyers') }}" class="pill-btn {% if not buyer_type_filter %}active{% endif %}" style="padding: 0.25rem 0.65rem; border-radius: 9999px; font-size: 0.8rem; text-decoration: none; border: 1px solid #cbd5e1; color: #334155;">
-            All ({{ requirements|length }})
+          <a href="{{ url_for('nearby_buyers', q=search_q, district=district_filter, min_qty=min_qty, max_qty=max_qty, min_price=min_price, max_price=max_price) }}"
+             class="pill-btn {% if not buyer_type_filter %}active{% endif %}"
+             style="padding: 0.3rem 0.7rem; border-radius: 9999px; font-size: 0.8rem; font-weight: 700; text-decoration: none; border: 1px solid #cbd5e1; {% if not buyer_type_filter %}background: #16a34a; color: white; border-color: #16a34a;{% else %}color: #334155; background: #fff;{% endif %}">
+            All ({{ total_active_count if total_active_count is defined else requirements|length }})
           </a>
           {% for btype in buyer_types %}
             {% set count = type_counts.get(btype, 0) %}
-            <a href="{{ url_for('nearby_buyers', buyer_type=btype, district=district_filter) }}" 
+            <a href="{{ url_for('nearby_buyers', buyer_type=btype, q=search_q, district=district_filter, min_qty=min_qty, max_qty=max_qty, min_price=min_price, max_price=max_price) }}"
                class="pill-btn {% if buyer_type_filter == btype %}active{% endif %}"
-               style="padding: 0.25rem 0.65rem; border-radius: 9999px; font-size: 0.8rem; text-decoration: none; border: 1px solid #cbd5e1; color: #334155; {% if buyer_type_filter == btype %}background: #16a34a; color: white; border-color: #16a34a;{% endif %}">
-              {{ btype }} {% if count > 0 %}<span style="opacity: 0.8; font-size: 0.75rem;">({{ count }})</span>{% endif %}
+               style="padding: 0.3rem 0.7rem; border-radius: 9999px; font-size: 0.8rem; font-weight: 600; text-decoration: none; border: 1px solid #cbd5e1; {% if buyer_type_filter == btype %}background: #16a34a; color: white; border-color: #16a34a;{% else %}color: #334155; background: #fff;{% endif %}">
+              {{ btype }} {% if count > 0 %}<span style="opacity: 0.85; font-size: 0.75rem;">({{ count }})</span>{% endif %}
             </a>
           {% endfor %}
         </div>
@@ -112,6 +114,17 @@
           <a href="{{ url_for('nearby_buyers') }}" class="btn btn-secondary" style="height: 40px; padding: 0 1rem; display: inline-flex; align-items: center;" title="Reset filters">{{ _t('btn_reset_filters') }}</a>
         </div>
       </div>
+
+      {% if search_q or district_filter or buyer_type_filter or min_qty or max_qty or min_price or max_price %}
+      <div style="margin-top: 0.85rem; padding-top: 0.75rem; border-top: 1px solid #f1f5f9; display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; font-size: 0.78rem;">
+        <span style="color: #64748b; font-weight: 700;">Active Filters:</span>
+        {% if search_q %}<span style="background: #ecfdf5; color: #065f46; padding: 0.2rem 0.6rem; border-radius: 999px; font-weight: 700;">Crop/Query: "{{ search_q }}"</span>{% endif %}
+        {% if district_filter %}<span style="background: #e0f2fe; color: #0369a1; padding: 0.2rem 0.6rem; border-radius: 999px; font-weight: 700;">📍 {{ district_filter }}</span>{% endif %}
+        {% if buyer_type_filter %}<span style="background: #f0fdf4; color: #15803d; padding: 0.2rem 0.6rem; border-radius: 999px; font-weight: 700;">🏢 {{ buyer_type_filter }}</span>{% endif %}
+        {% if min_qty or max_qty %}<span style="background: #fef3c7; color: #92400e; padding: 0.2rem 0.6rem; border-radius: 999px; font-weight: 700;">⚖️ {{ min_qty or '0' }}–{{ max_qty or '∞' }} kg</span>{% endif %}
+        {% if min_price or max_price %}<span style="background: #ede9fe; color: #5b21b6; padding: 0.2rem 0.6rem; border-radius: 999px; font-weight: 700;">₹{{ min_price or '0' }}–₹{{ max_price or '∞' }}/kg</span>{% endif %}
+      </div>
+      {% endif %}
     </form>
   </div>
 

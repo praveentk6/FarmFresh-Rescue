@@ -3312,45 +3312,73 @@ def get_shared_rescue_products(filters=None, sort_by='recent'):
         filters = filters or {}
 
         if filters.get('category') and filters['category'] != 'All':
-            cat = filters['category']
-            if cat in ('Fresh Vegetables', 'Vegetables'):
-                query += " AND rp.category IN ('Vegetables', 'Leafy Vegetables')"
-            elif cat in ('Fresh Fruits', 'Fruits'):
-                query += " AND rp.category = 'Fruits'"
-            elif cat in ('Other Farm Products', 'Other Products'):
-                query += " AND rp.category IN ('Grains', 'Other Agricultural Products', 'Leafy Vegetables')"
+            cat = str(filters['category']).strip()
+            cat_l = cat.lower()
+            if cat_l in ('fresh vegetables', 'vegetables'):
+                query += " AND LOWER(rp.category) IN ('vegetables', 'leafy vegetables', 'fresh vegetables')"
+            elif cat_l in ('fresh fruits', 'fruits'):
+                query += " AND LOWER(rp.category) IN ('fruits', 'fresh fruits')"
+            elif cat_l in ('other farm products', 'other products', 'other'):
+                query += " AND LOWER(rp.category) IN ('grains', 'grains & pulses', 'other agricultural products', 'other farm products', 'leafy vegetables', 'spices & herbs', 'other')"
+            elif cat_l in ('grains & pulses', 'grains'):
+                query += " AND LOWER(rp.category) IN ('grains', 'grains & pulses')"
             else:
-                query += " AND rp.category = ?"
-                params.append(cat)
+                query += " AND LOWER(rp.category) = ?"
+                params.append(cat_l)
 
         if filters.get('district') and filters['district'] != 'All':
-            query += " AND (rp.district LIKE ? OR rp.farm_location LIKE ?)"
-            params.extend([f"%{filters['district']}%", f"%{filters['district']}%"])
+            dist_val = str(filters['district']).strip()
+            if dist_val.lower() in ('trichy', 'tiruchirappalli'):
+                query += " AND (LOWER(rp.district) LIKE '%trichy%' OR LOWER(rp.district) LIKE '%tiruchirappalli%' OR LOWER(rp.farm_location) LIKE '%trichy%' OR LOWER(rp.farm_location) LIKE '%tiruchirappalli%')"
+            else:
+                query += " AND (LOWER(rp.district) LIKE ? OR LOWER(rp.farm_location) LIKE ?)"
+                params.extend([f"%{dist_val.lower()}%", f"%{dist_val.lower()}%"])
 
         if filters.get('quality_grade') and filters['quality_grade'] != 'All':
             query += " AND rp.quality_grade = ?"
             params.append(filters['quality_grade'])
 
-        if filters.get('min_price'):
+        min_p = None
+        max_p = None
+        if filters.get('min_price') not in (None, ''):
             try:
-                query += " AND rp.rescue_price >= ?"
-                params.append(float(filters['min_price']))
+                min_p = float(filters['min_price'])
             except (ValueError, TypeError):
                 pass
+        if filters.get('max_price') not in (None, ''):
+            try:
+                max_p = float(filters['max_price'])
+            except (ValueError, TypeError):
+                pass
+        if min_p is not None and max_p is not None and min_p > max_p:
+            min_p, max_p = max_p, min_p
+        if min_p is not None:
+            query += " AND rp.rescue_price >= ?"
+            params.append(min_p)
+        if max_p is not None:
+            query += " AND rp.rescue_price <= ?"
+            params.append(max_p)
 
-        if filters.get('max_price'):
+        min_q = None
+        max_q = None
+        if filters.get('min_qty') not in (None, ''):
             try:
-                query += " AND rp.rescue_price <= ?"
-                params.append(float(filters['max_price']))
+                min_q = float(filters['min_qty'])
             except (ValueError, TypeError):
                 pass
-
-        if filters.get('min_qty'):
+        if filters.get('max_qty') not in (None, ''):
             try:
-                query += " AND rp.quantity >= ?"
-                params.append(float(filters['min_qty']))
+                max_q = float(filters['max_qty'])
             except (ValueError, TypeError):
                 pass
+        if min_q is not None and max_q is not None and min_q > max_q:
+            min_q, max_q = max_q, min_q
+        if min_q is not None:
+            query += " AND rp.quantity >= ?"
+            params.append(min_q)
+        if max_q is not None:
+            query += " AND rp.quantity <= ?"
+            params.append(max_q)
 
         if filters.get('search_q'):
             q_pat = f"%{filters['search_q'].strip()}%"

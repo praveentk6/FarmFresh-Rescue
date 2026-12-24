@@ -19,37 +19,83 @@
     </div>
   </div>
 
-  <!-- Search & Filter Bar -->
-  <div style="background: #ffffff; border-radius: 14px; padding: 1.25rem 1.5rem; border: 1px solid #e5e7eb; box-shadow: 0 4px 15px rgba(0,0,0,0.03); margin-bottom: 2rem;">
-    <form action="{{ url_for('find_sellers') }}" method="GET" style="display: flex; gap: 1rem; flex-wrap: wrap; align-items: flex-end;">
-      <div style="flex: 2; min-width: 220px;">
-        <label style="display: block; font-size: 0.8rem; font-weight: 700; color: #4b5563; margin-bottom: 0.3rem;">Search Farmer / Produce / Village</label>
-        <input type="text" name="q" value="{{ filters.get('search_q', '') }}" placeholder="Tomato, Muthuvel, Pollachi..." style="width: 100%; padding: 0.65rem 0.8rem; border: 1px solid #d1d5db; border-radius: 8px;">
+  <!-- Search & Full Filter Bar (Buyer View: Crop, District, Category, Quantity Range, Price Range, Sort) -->
+  <div style="background: #ffffff; border-radius: 14px; padding: 1.5rem; border: 1px solid #e5e7eb; box-shadow: 0 4px 15px rgba(0,0,0,0.03); margin-bottom: 2rem;">
+    <form action="{{ url_for('find_sellers') }}" method="GET" id="sellerFilterForm">
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+        <div>
+          <label style="display: block; font-size: 0.8rem; font-weight: 700; color: #334155; margin-bottom: 0.35rem;">Search Farmer / Produce / Crop</label>
+          <input type="text" name="q" value="{{ filters.get('search_q', '') }}" placeholder="e.g. Tomato, Onion, Pollachi..." style="width: 100%; height: 42px; padding: 0.5rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 8px;">
+        </div>
+
+        <div>
+          <label style="display: block; font-size: 0.8rem; font-weight: 700; color: #334155; margin-bottom: 0.35rem;">District</label>
+          <select name="district" onchange="document.getElementById('sellerFilterForm').submit()" style="width: 100%; height: 42px; padding: 0.5rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 8px;">
+            <option value="All">All Tamil Nadu Districts</option>
+            {% for d in districts %}
+              <option value="{{ d }}" {% if filters.get('district') == d %}selected{% endif %}>{{ d }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div>
+          <label style="display: block; font-size: 0.8rem; font-weight: 700; color: #334155; margin-bottom: 0.35rem;">Produce Category</label>
+          <select name="category" onchange="document.getElementById('sellerFilterForm').submit()" style="width: 100%; height: 42px; padding: 0.5rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 8px;">
+            <option value="All">All Categories</option>
+            {% for c in crop_categories %}
+              <option value="{{ c }}" {% if filters.get('category') == c %}selected{% endif %}>{{ c }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div>
+          <label style="display: block; font-size: 0.8rem; font-weight: 700; color: #334155; margin-bottom: 0.35rem;">Quantity Range (kg)</label>
+          <div style="display: flex; gap: 0.5rem;">
+            <input type="number" min="0" step="any" name="min_qty" value="{{ filters.get('min_qty', '') }}" placeholder="Min" style="width: 50%; height: 42px; padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.85rem;">
+            <input type="number" min="0" step="any" name="max_qty" value="{{ filters.get('max_qty', '') }}" placeholder="Max" style="width: 50%; height: 42px; padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.85rem;">
+          </div>
+        </div>
+
+        <div>
+          <label style="display: block; font-size: 0.8rem; font-weight: 700; color: #334155; margin-bottom: 0.35rem;">Price Range (₹/kg)</label>
+          <div style="display: flex; gap: 0.5rem;">
+            <input type="number" min="0" step="any" name="min_price" value="{{ filters.get('min_price', '') }}" placeholder="Min ₹" style="width: 50%; height: 42px; padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.85rem;">
+            <input type="number" min="0" step="any" name="max_price" value="{{ filters.get('max_price', '') }}" placeholder="Max ₹" style="width: 50%; height: 42px; padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.85rem;">
+          </div>
+        </div>
+
+        <div>
+          <label style="display: block; font-size: 0.8rem; font-weight: 700; color: #334155; margin-bottom: 0.35rem;">Sort By</label>
+          <select name="sort" onchange="document.getElementById('sellerFilterForm').submit()" style="width: 100%; height: 42px; padding: 0.5rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 8px;">
+            <option value="recent" {% if sort_by == 'recent' %}selected{% endif %}>Recently Added</option>
+            <option value="lowest_price" {% if sort_by == 'lowest_price' %}selected{% endif %}>Lowest Price</option>
+            <option value="highest_price" {% if sort_by == 'highest_price' %}selected{% endif %}>Highest Price</option>
+            <option value="highest_qty" {% if sort_by == 'highest_qty' %}selected{% endif %}>Highest Quantity</option>
+            <option value="nearest" {% if sort_by == 'nearest' %}selected{% endif %}>Nearest to Me</option>
+          </select>
+        </div>
       </div>
 
-      <div style="flex: 1; min-width: 160px;">
-        <label style="display: block; font-size: 0.8rem; font-weight: 700; color: #4b5563; margin-bottom: 0.3rem;">District</label>
-        <select name="district" style="width: 100%; padding: 0.65rem 0.8rem; border: 1px solid #d1d5db; border-radius: 8px;">
-          <option value="All">All Tamil Nadu</option>
-          {% for d in districts %}
-            <option value="{{ d }}" {% if filters.get('district') == d %}selected{% endif %}>{{ d }}</option>
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; border-top: 1px dashed #e2e8f0; padding-top: 1rem;">
+        <div style="display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center;">
+          <span style="font-size: 0.8rem; font-weight: 700; color: #64748b;">Categories:</span>
+          <a href="{{ url_for('find_sellers', category='All', district=filters.get('district', 'All'), q=filters.get('search_q', ''), min_qty=filters.get('min_qty', ''), max_qty=filters.get('max_qty', ''), min_price=filters.get('min_price', ''), max_price=filters.get('max_price', ''), sort=sort_by) }}"
+             style="padding: 0.3rem 0.7rem; border-radius: 9999px; font-size: 0.8rem; font-weight: 700; text-decoration: none; border: 1px solid #cbd5e1; {% if not filters.get('category') or filters.get('category') == 'All' %}background: #16a34a; color: white; border-color: #16a34a;{% else %}color: #334155; background: #fff;{% endif %}">
+            All ({{ total_count if total_count is defined else products|length }})
+          </a>
+          {% for c in crop_categories %}
+            {% set c_cnt = category_counts.get(c, 0) if category_counts is defined else 0 %}
+            <a href="{{ url_for('find_sellers', category=c, district=filters.get('district', 'All'), q=filters.get('search_q', ''), min_qty=filters.get('min_qty', ''), max_qty=filters.get('max_qty', ''), min_price=filters.get('min_price', ''), max_price=filters.get('max_price', ''), sort=sort_by) }}"
+               style="padding: 0.3rem 0.7rem; border-radius: 9999px; font-size: 0.8rem; font-weight: 600; text-decoration: none; border: 1px solid #cbd5e1; {% if filters.get('category') == c %}background: #16a34a; color: white; border-color: #16a34a;{% else %}color: #334155; background: #fff;{% endif %}">
+              {{ c }}{% if c_cnt > 0 %} <span style="opacity: 0.85; font-size: 0.75rem;">({{ c_cnt }})</span>{% endif %}
+            </a>
           {% endfor %}
-        </select>
-      </div>
+        </div>
 
-      <div style="flex: 1; min-width: 160px;">
-        <label style="display: block; font-size: 0.8rem; font-weight: 700; color: #4b5563; margin-bottom: 0.3rem;">Sort</label>
-        <select name="sort" style="width: 100%; padding: 0.65rem 0.8rem; border: 1px solid #d1d5db; border-radius: 8px;">
-          <option value="recent">Recently Added</option>
-          <option value="lowest_price">Lowest Price</option>
-          <option value="highest_qty">Highest Quantity</option>
-          <option value="nearest">Nearest to Me</option>
-        </select>
-      </div>
-
-      <div style="display: flex; gap: 0.5rem;">
-        <button type="submit" class="btn btn-primary" style="padding: 0.65rem 1.25rem; font-weight: 700;">Find Sellers</button>
-        <a href="{{ url_for('find_sellers') }}" class="btn btn-secondary" style="padding: 0.65rem 1rem;">Reset</a>
+        <div style="display: flex; gap: 0.5rem;">
+          <button type="submit" class="btn btn-primary" style="height: 40px; padding: 0 1.25rem; font-weight: 700;">Apply Filters</button>
+          <a href="{{ url_for('find_sellers') }}" class="btn btn-secondary" style="height: 40px; padding: 0 1rem; display: inline-flex; align-items: center;">Reset</a>
+        </div>
       </div>
     </form>
   </div>

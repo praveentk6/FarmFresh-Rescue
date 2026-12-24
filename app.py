@@ -144,6 +144,70 @@ BUYER_TYPES = [
     "Wholesalers", "Food Processing Companies", "Individual Consumers"
 ]
 
+BUYER_TYPE_SYNONYMS = {
+    "Vegetable Shops": ("vegetable", "veg shop", "mandi", "vendor", "stall"),
+    "Supermarkets": ("supermarket", "mart", "grocery", "hypermarket", "retail", "store"),
+    "Hotels and Restaurants": ("hotel", "restaurant", "catering", "resort", "dhaba", "cafe", "kitchen"),
+    "Wholesalers": ("wholesale", "wholesaler", "trader", "distributor", "broker", "bulk"),
+    "Food Processing Companies": ("processing", "processor", "factory", "mill", "food", "export", "packaging"),
+    "Individual Consumers": ("individual", "consumer", "home", "household", "family", "personal"),
+}
+
+
+def normalize_buyer_type(raw_val):
+    """Map raw buyer business_type/user_type strings to one of the canonical BUYER_TYPES."""
+    val = str(raw_val or "").strip()
+    if not val:
+        return ""
+    low = val.lower()
+    for canonical in BUYER_TYPES:
+        if low == canonical.lower():
+            return canonical
+    for canonical, keywords in BUYER_TYPE_SYNONYMS.items():
+        if any(k in low for k in keywords):
+            return canonical
+    return val
+
+
+def match_buyer_type(raw_val, selected_filter):
+    """Return True if raw_val belongs to the selected_filter buyer business type."""
+    if not selected_filter or selected_filter.strip().lower() in ("", "all", "all buyer types"):
+        return True
+    sel_canon = normalize_buyer_type(selected_filter)
+    val_canon = normalize_buyer_type(raw_val)
+    if val_canon.lower() == sel_canon.lower():
+        return True
+    return selected_filter.strip().lower() in str(raw_val or "").lower()
+
+
+def _parse_range_pair(min_str, max_str):
+    """Parse optional numeric min/max filter strings and auto-swap if min > max."""
+    lo, hi = None, None
+    if min_str not in (None, ""):
+        try:
+            lo = float(min_str)
+        except (ValueError, TypeError):
+            lo = None
+    if max_str not in (None, ""):
+        try:
+            hi = float(max_str)
+        except (ValueError, TypeError):
+            hi = None
+    if lo is not None and hi is not None and lo > hi:
+        lo, hi = hi, lo
+    return lo, hi
+
+
+def _district_matches(record_district, selected_district):
+    """Case-insensitive district match with Trichy/Tiruchirappalli alias support."""
+    if not selected_district or selected_district.strip().lower() in ("", "all"):
+        return True
+    sel = selected_district.strip().lower()
+    rec = str(record_district or "").strip().lower()
+    if sel in ("trichy", "tiruchirappalli") and rec in ("trichy", "tiruchirappalli"):
+        return True
+    return sel == rec or sel in rec
+
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
@@ -2154,10 +2218,14 @@ def toggle_listing_status(listing_id):
 def nearby_buyers():
     """
     Helps farmers match with active buyers across Tamil Nadu.
-    Section 1: Active Procurement Requests with filters by crop, location, quantity, and price.
+    Section 1: Active Procurement Requests with filters by crop, location, business type, quantity, and price.
     """
     district_filter = request.args.get('district', '').strip()
+    if district_filter.lower() == 'all':
+        district_filter = ''
     buyer_type_filter = request.args.get('buyer_type', '').strip()
+    if buyer_type_filter.lower() == 'all':
+        buyer_type_filter = ''
     category_filter = request.args.get('category', '').strip()
     search_q = request.args.get('q', '').strip()
     min_qty = request.args.get('min_qty', '').strip()
@@ -2165,74 +2233,68 @@ def nearby_buyers():
     min_price = request.args.get('min_price', '').strip()
     max_price = request.args.get('max_price', '').strip()
 
+    min_q_val, max_q_val = _parse_range_pair(min_qty, max_qty)
+    min_p_val, max_p_val = _parse_range_pair(min_price, max_price)
+
     conn = get_db()
     cursor = conn.cursor()
 
-    query = """
-        SELECT r.*, u.name as registered_buyer_name, u.email as buyer_email, u.phone as buyer_phone_user
+    cursor.execute("""
+        SELECT r.*, u.name as registered_buyer_name, u.email as buyer_email,
+               u.phone as buyer_phone_user, u.user_type as buyer_user_type
         FROM buyer_requirements r
         JOIN users u ON r.buyer_id = u.id
-        WHERE r.status = 'Active' AND u.is_active = 1
-    """
-    params = []
+        WHERE r.status IN ('Active', 'Open') AND u.is_active = 1
+        ORDER BY r.created_at DESC
+    """)
+    all_active_reqs = [dict(row) for row in cursor.fetchall()]
 
-    if district_filter:
-        query += " AND r.district = ?"
-        params.append(district_filter)
+    # Filter everything EXCEPT buyer_type first so category pills show accurate live counts
+    base_filtered = []
+    q_low = search_q.lower()
+    for r in all_active_reqs:
+        r['canonical_business_type'] = normalize_buyer_type(r.get('business_type') or r.get('buyer_user_type'))
+        if district_filter and not _district_matches(r.get('district'), district_filter) and not _district_matches(r.get('village_town'), district_filter):
+            continue
+        if category_filter and str(r.get('category') or '').strip().lower() != category_filter.lower():
+            continue
+        if q_low:
+            hay = " ".join(str(r.get(k) or '') for k in ('crop_name', 'notes', 'village_town', 'district', 'buyer_name', 'registered_buyer_name', 'business_type')).lower()
+            if q_low not in hay:
+                continue
+        qty_num = float(r.get('required_quantity') or 0)
+        if min_q_val is not None and qty_num < min_q_val:
+            continue
+        if max_q_val is not None and qty_num > max_q_val:
+            continue
+        price_num = float(r.get('target_price') or 0)
+        if min_p_val is not None and price_num < min_p_val:
+            continue
+        if max_p_val is not None and (price_num <= 0 or price_num > max_p_val):
+            continue
+        base_filtered.append(r)
+
+    # Calculate canonical counts by buyer type across base_filtered (so All + pills always add up!)
+    type_counts = {bt: 0 for bt in BUYER_TYPES}
+    for r in base_filtered:
+        canon = r['canonical_business_type']
+        if canon in type_counts:
+            type_counts[canon] += 1
+        else:
+            for bt in BUYER_TYPES:
+                if match_buyer_type(r.get('business_type'), bt):
+                    type_counts[bt] += 1
+                    break
+
+    total_active_count = len(base_filtered)
 
     if buyer_type_filter:
-        query += " AND r.business_type = ?"
-        params.append(buyer_type_filter)
-
-    if category_filter:
-        query += " AND r.category = ?"
-        params.append(category_filter)
-
-    if search_q:
-        query += " AND (r.crop_name LIKE ? OR r.notes LIKE ? OR r.village_town LIKE ? OR r.buyer_name LIKE ?)"
-        param_pattern = f"%{search_q}%"
-        params.extend([param_pattern] * 4)
-
-    if min_qty:
-        try:
-            query += " AND r.required_quantity >= ?"
-            params.append(float(min_qty))
-        except ValueError:
-            pass
-
-    if max_qty:
-        try:
-            query += " AND r.required_quantity <= ?"
-            params.append(float(max_qty))
-        except ValueError:
-            pass
-
-    if min_price:
-        try:
-            query += " AND r.target_price >= ?"
-            params.append(float(min_price))
-        except ValueError:
-            pass
-
-    if max_price:
-        try:
-            query += " AND r.target_price <= ?"
-            params.append(float(max_price))
-        except ValueError:
-            pass
-
-    query += " ORDER BY r.created_at DESC"
-
-    cursor.execute(query, params)
-    buyer_requirements = cursor.fetchall()
-
-    # Pre-calculate counts by buyer category for quick badges
-    cursor.execute("""
-        SELECT business_type, COUNT(*) as count 
-        FROM buyer_requirements WHERE status = 'Active' 
-        GROUP BY business_type
-    """)
-    type_counts = {row['business_type']: row['count'] for row in cursor.fetchall()}
+        buyer_requirements = [
+            r for r in base_filtered
+            if match_buyer_type(r.get('business_type') or r.get('buyer_user_type'), buyer_type_filter)
+        ]
+    else:
+        buyer_requirements = base_filtered
 
     farmer_listings = []
     farmer_profile = None
@@ -2250,6 +2312,7 @@ def nearby_buyers():
     return render_template(
         'nearby_buyers.html',
         requirements=buyer_requirements,
+        total_active_count=total_active_count,
         district_filter=district_filter,
         buyer_type_filter=buyer_type_filter,
         category_filter=category_filter,
@@ -5979,21 +6042,42 @@ def find_sellers():
     """
     Section 1: Find Sellers (Buyer View).
     Displays verified farmers and direct farmgate produce available for in-person inspection and pickup.
+    Supports full filtering by crop/farmer search, district, category, quantity range, price range, and sorting.
     """
-    category = request.args.get('category', 'All').strip()
-    district = request.args.get('district', 'All').strip()
+    category = request.args.get('category', 'All').strip() or 'All'
+    district = request.args.get('district', 'All').strip() or 'All'
     search_q = request.args.get('q', '').strip()
-    sort_by = request.args.get('sort', 'recent').strip()
+    min_qty = request.args.get('min_qty', '').strip()
+    max_qty = request.args.get('max_qty', '').strip()
+    min_price = request.args.get('min_price', '').strip()
+    max_price = request.args.get('max_price', '').strip()
+    sort_by = request.args.get('sort', 'recent').strip() or 'recent'
 
-    filters = {'category': category, 'district': district, 'search_q': search_q}
+    base_filters = {
+        'category': 'All',
+        'district': district,
+        'search_q': search_q,
+        'min_qty': min_qty,
+        'max_qty': max_qty,
+        'min_price': min_price,
+        'max_price': max_price,
+    }
+    all_matching_cat_free = get_shared_rescue_products(base_filters, sort_by=sort_by)
+    category_counts = {}
+    for p in all_matching_cat_free:
+        c = p.get('category') or 'Other'
+        category_counts[c] = category_counts.get(c, 0) + 1
+    total_count = len(all_matching_cat_free)
+
+    filters = {**base_filters, 'category': category}
     products = get_shared_rescue_products(filters, sort_by=sort_by)
 
     # Compute distance for logged in buyer
-    if g.user and g.user.get('location'):
-        b_lat, b_lng, _ = get_coordinates_for_location(g.user['location'])
+    if g.user and (g.user.get('location') or g.user.get('district')):
+        b_lat, b_lng, _ = get_coordinates_for_location(g.user.get('location') or '', g.user.get('district'))
         if b_lat and b_lng:
             for p in products:
-                f_lat, f_lng, _ = get_coordinates_for_location(p['farm_location'], p['district'])
+                f_lat, f_lng, _ = get_coordinates_for_location(p.get('farm_location') or '', p.get('district'))
                 dist_info = calculate_haversine_distance(f_lat, f_lng, b_lat, b_lng)
                 p['distance_km'] = dist_info['distance_km']
                 p['transit_text'] = dist_info['transit_text']
@@ -6004,7 +6088,10 @@ def find_sellers():
         'find_sellers.html',
         products=products,
         filters=filters,
-        districts=sorted(list(TN_DISTRICT_COORDINATES.keys()))
+        sort_by=sort_by,
+        category_counts=category_counts,
+        total_count=total_count,
+        districts=TN_DISTRICTS
     )
 
 @app.route('/meetings/schedule/<int:product_id>', methods=['GET', 'POST'])
@@ -7022,12 +7109,19 @@ def api_mobile_home():
 
 @app.route('/api/mobile/listings', methods=['GET'])
 def api_mobile_listings():
-    """Search & filter produce listings (supports Urgent Rescue mode)."""
+    """Search & filter produce listings (supports Urgent Rescue, district, category, quantity & price ranges)."""
     q = request.args.get('q', '').strip()
     category = request.args.get('category', '').strip()
     district = request.args.get('district', '').strip()
     urgency = request.args.get('urgency', '').strip()
+    min_qty = request.args.get('min_qty', '').strip()
+    max_qty = request.args.get('max_qty', '').strip()
+    min_price = request.args.get('min_price', '').strip()
+    max_price = request.args.get('max_price', '').strip()
     sort_by = request.args.get('sort', 'urgent').strip()
+
+    min_q_val, max_q_val = _parse_range_pair(min_qty, max_qty)
+    min_p_val, max_p_val = _parse_range_pair(min_price, max_price)
 
     conn = get_db()
     cursor = conn.cursor()
@@ -7042,14 +7136,37 @@ def api_mobile_listings():
     params = []
     if q:
         like = f"%{q}%"
-        query += " AND (l.crop_name LIKE ? OR l.district LIKE ? OR l.village_town LIKE ? OR l.farmer_name LIKE ?)"
-        params.extend([like, like, like, like])
+        query += " AND (l.crop_name LIKE ? OR l.district LIKE ? OR l.village_town LIKE ? OR l.farmer_name LIKE ? OR l.category LIKE ?)"
+        params.extend([like, like, like, like, like])
     if category and category != 'All':
-        query += " AND l.category = ?"
-        params.append(category)
+        cat_l = category.lower()
+        if cat_l in ('vegetables', 'fresh vegetables'):
+            query += " AND LOWER(l.category) IN ('vegetables', 'leafy vegetables', 'fresh vegetables')"
+        elif cat_l in ('fruits', 'fresh fruits'):
+            query += " AND LOWER(l.category) IN ('fruits', 'fresh fruits')"
+        elif cat_l in ('other', 'other products', 'other farm products'):
+            query += " AND LOWER(l.category) NOT IN ('vegetables', 'leafy vegetables', 'fresh vegetables', 'fruits', 'fresh fruits', 'flowers')"
+        else:
+            query += " AND LOWER(l.category) = ?"
+            params.append(cat_l)
     if district and district != 'All':
-        query += " AND l.district = ?"
-        params.append(district)
+        if district.lower() in ('trichy', 'tiruchirappalli'):
+            query += " AND (LOWER(l.district) LIKE '%trichy%' OR LOWER(l.district) LIKE '%tiruchirappalli%')"
+        else:
+            query += " AND LOWER(l.district) LIKE ?"
+            params.append(f"%{district.lower()}%")
+    if min_q_val is not None:
+        query += " AND l.quantity >= ?"
+        params.append(min_q_val)
+    if max_q_val is not None:
+        query += " AND l.quantity <= ?"
+        params.append(max_q_val)
+    if min_p_val is not None:
+        query += " AND l.price_per_unit >= ?"
+        params.append(min_p_val)
+    if max_p_val is not None:
+        query += " AND l.price_per_unit <= ?"
+        params.append(max_p_val)
     if urgency == 'urgent_only':
         query += " AND ((julianday('now') - julianday(l.created_at)) >= 3 OR l.urgency_level = 'Urgent Sale')"
 
@@ -7932,7 +8049,7 @@ def api_mobile_nearby_seller():
         SELECT br.*, u.name AS buyer_name, u.phone AS buyer_phone, u.district AS buyer_district, u.user_type AS buyer_type
         FROM buyer_requirements br
         LEFT JOIN users u ON br.buyer_id = u.id
-        WHERE br.status = 'Open'
+        WHERE br.status IN ('Active', 'Open')
         ORDER BY br.created_at DESC
         LIMIT 80
     """)
@@ -8069,40 +8186,106 @@ def api_mobile_analytics():
 
 @app.route('/api/mobile/buyers-directory', methods=['GET'])
 def api_mobile_buyers_directory():
-    """Directory of registered Tamil Nadu buyers (Hotels, Supermarkets, Wholesalers) for React Native."""
+    """Directory of Tamil Nadu buyers + active procurement requirements with full multi-field filtering for React Native."""
     q = (request.args.get('q') or '').strip().lower()
     district = (request.args.get('district') or '').strip()
+    if district.lower() == 'all':
+        district = ''
     buyer_type = (request.args.get('buyer_type') or '').strip()
+    if buyer_type.lower() == 'all':
+        buyer_type = ''
+    min_qty = (request.args.get('min_qty') or '').strip()
+    max_qty = (request.args.get('max_qty') or '').strip()
+    min_price = (request.args.get('min_price') or '').strip()
+    max_price = (request.args.get('max_price') or '').strip()
+
+    min_q_val, max_q_val = _parse_range_pair(min_qty, max_qty)
+    min_p_val, max_p_val = _parse_range_pair(min_price, max_price)
 
     conn = get_db()
     cursor = conn.cursor()
-    sql = """
-        SELECT id, name, email, phone, location, district, user_type AS buyer_type, created_at
-        FROM users
-        WHERE role = 'buyer' AND is_active = 1
-    """
-    params = []
-    if district and district != 'All':
-        sql += " AND district = ?"
-        params.append(district)
-    if buyer_type and buyer_type != 'All':
-        sql += " AND LOWER(COALESCE(user_type, '')) LIKE ?"
-        params.append(f"%{buyer_type.lower()}%")
-    sql += " ORDER BY created_at DESC LIMIT 60"
-    cursor.execute(sql, params)
-    rows = [dict(r) for r in cursor.fetchall()]
+
+    # 1. Active Buyer Procurement Requirements (matching Smart Buyer Matching on Web)
+    cursor.execute("""
+        SELECT r.*, u.name AS registered_buyer_name, u.email AS buyer_email,
+               u.phone AS buyer_phone_user, u.user_type AS buyer_user_type
+        FROM buyer_requirements r
+        JOIN users u ON r.buyer_id = u.id
+        WHERE r.status IN ('Active', 'Open') AND u.is_active = 1
+        ORDER BY r.created_at DESC
+    """)
+    all_reqs = [dict(r) for r in cursor.fetchall()]
+
+    base_reqs = []
+    for r in all_reqs:
+        r['canonical_business_type'] = normalize_buyer_type(r.get('business_type') or r.get('buyer_user_type'))
+        if district and not _district_matches(r.get('district'), district) and not _district_matches(r.get('village_town'), district):
+            continue
+        if q:
+            hay = " ".join(str(r.get(k) or '') for k in ('crop_name', 'notes', 'village_town', 'district', 'buyer_name', 'registered_buyer_name', 'business_type')).lower()
+            if q not in hay:
+                continue
+        qty_num = float(r.get('required_quantity') or 0)
+        if min_q_val is not None and qty_num < min_q_val:
+            continue
+        if max_q_val is not None and qty_num > max_q_val:
+            continue
+        price_num = float(r.get('target_price') or 0)
+        if min_p_val is not None and price_num < min_p_val:
+            continue
+        if max_p_val is not None and (price_num <= 0 or price_num > max_p_val):
+            continue
+        base_reqs.append(r)
+
+    type_counts = {bt: 0 for bt in BUYER_TYPES}
+    for r in base_reqs:
+        c = r['canonical_business_type']
+        if c in type_counts:
+            type_counts[c] += 1
+
+    filtered_reqs = [
+        r for r in base_reqs
+        if match_buyer_type(r.get('business_type') or r.get('buyer_user_type'), buyer_type)
+    ]
+
+    # 2. Registered Buyers Directory (with synonym-aware buyer_type & district matching; enrich type from requirements)
+    cursor.execute("""
+        SELECT u.id, u.name, u.email, u.phone, u.location, u.district,
+               COALESCE(
+                   NULLIF(TRIM(u.user_type), ''),
+                   (SELECT br.business_type FROM buyer_requirements br WHERE br.buyer_id = u.id ORDER BY br.id DESC LIMIT 1),
+                   ''
+               ) AS buyer_type,
+               u.created_at
+        FROM users u
+        WHERE u.role = 'buyer' AND u.is_active = 1
+        ORDER BY (CASE WHEN COALESCE(NULLIF(TRIM(u.user_type), ''), '') != '' THEN 0 ELSE 1 END), u.created_at DESC
+    """)
+    all_buyers = [dict(r) for r in cursor.fetchall()]
     conn.close()
 
-    if q:
-        rows = [
-            b for b in rows
-            if q in (b.get('name') or '').lower()
-            or q in (b.get('business_name') or '').lower()
-            or q in (b.get('district') or '').lower()
-            or q in (b.get('buyer_type') or '').lower()
-        ]
+    rows = []
+    for b in all_buyers:
+        if district and not _district_matches(b.get('district'), district) and not _district_matches(b.get('location'), district):
+            continue
+        if buyer_type and not match_buyer_type(b.get('buyer_type'), buyer_type):
+            continue
+        if q:
+            hay = f"{b.get('name','')} {b.get('district','')} {b.get('location','')} {b.get('buyer_type','')}".lower()
+            if q not in hay:
+                continue
+        b['buyer_type'] = normalize_buyer_type(b.get('buyer_type')) or b.get('buyer_type') or 'Buyer'
+        rows.append(b)
 
-    return jsonify({'success': True, 'count': len(rows), 'buyers': rows}), 200
+    return jsonify({
+        'success': True,
+        'count': len(rows),
+        'buyers': rows[:60],
+        'requirements': filtered_reqs,
+        'total_requirements': len(base_reqs),
+        'type_counts': type_counts,
+        'buyer_types': BUYER_TYPES,
+    }), 200
 
 @app.route('/api/mobile/admin/dashboard', methods=['GET'])
 def api_mobile_admin_dashboard():

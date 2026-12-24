@@ -9,16 +9,36 @@ import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { COLORS, SHADOW } from '../theme/theme';
 
-const DISTRICTS = ['All', 'Coimbatore', 'Chennai', 'Madurai', 'Salem', 'Erode', 'Tiruchirappalli', 'Thanjavur', 'Dindigul'];
-const BUYER_TYPES = ['All', 'Supermarkets', 'Hotels and Restaurants', 'Wholesalers', 'Vegetable Shops', 'Food Processing'];
+const DISTRICTS = ['All', 'Coimbatore', 'Chennai', 'Madurai', 'Erode', 'Salem', 'Tiruppur', 'Tiruchirappalli', 'Thanjavur', 'Dindigul', 'Krishnagiri'];
+const BUYER_TYPES = [
+  'All',
+  'Vegetable Shops',
+  'Supermarkets',
+  'Hotels and Restaurants',
+  'Wholesalers',
+  'Food Processing Companies',
+  'Individual Consumers',
+];
 
 export default function FindBuyersScreen({ navigation }) {
   const { user } = useAuth();
   const { tr } = useLanguage();
+  const [viewMode, setViewMode] = useState('requirements'); // requirements | directory
   const [buyers, setBuyers] = useState([]);
+  const [requirements, setRequirements] = useState([]);
+  const [totalReqs, setTotalReqs] = useState(0);
+  const [typeCounts, setTypeCounts] = useState({});
+
+  // Full Filter State (matching Web Smart Buyer Matching)
   const [q, setQ] = useState('');
   const [district, setDistrict] = useState('All');
   const [buyerType, setBuyerType] = useState('All');
+  const [minQty, setMinQty] = useState('');
+  const [maxQty, setMaxQty] = useState('');
+  const [minPrice, setMinPrice] = useState('');
+  const [maxPrice, setMaxPrice] = useState('');
+  const [showRanges, setShowRanges] = useState(false);
+
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -31,25 +51,52 @@ export default function FindBuyersScreen({ navigation }) {
   const [notes, setNotes] = useState('');
   const [sendingOffer, setSendingOffer] = useState(false);
 
-  const loadBuyers = useCallback(async () => {
+  const loadBuyers = useCallback(async (overrides = {}) => {
     try {
+      const fQ = overrides.q !== undefined ? overrides.q : q;
+      const fDist = overrides.district !== undefined ? overrides.district : district;
+      const fType = overrides.buyerType !== undefined ? overrides.buyerType : buyerType;
+      const fMinQ = overrides.minQty !== undefined ? overrides.minQty : minQty;
+      const fMaxQ = overrides.maxQty !== undefined ? overrides.maxQty : maxQty;
+      const fMinP = overrides.minPrice !== undefined ? overrides.minPrice : minPrice;
+      const fMaxP = overrides.maxPrice !== undefined ? overrides.maxPrice : maxPrice;
+
       const params = new URLSearchParams();
-      if (q.trim()) params.append('q', q.trim());
-      if (district !== 'All') params.append('district', district);
-      if (buyerType !== 'All') params.append('buyer_type', buyerType);
+      if (fQ.trim()) params.append('q', fQ.trim());
+      if (fDist !== 'All') params.append('district', fDist);
+      if (fType !== 'All') params.append('buyer_type', fType);
+      if (fMinQ.trim()) params.append('min_qty', fMinQ.trim());
+      if (fMaxQ.trim()) params.append('max_qty', fMaxQ.trim());
+      if (fMinP.trim()) params.append('min_price', fMinP.trim());
+      if (fMaxP.trim()) params.append('max_price', fMaxP.trim());
+
       const res = await apiRequest(`/api/mobile/buyers-directory?${params.toString()}`);
       setBuyers(res.buyers || []);
+      setRequirements(res.requirements || []);
+      setTotalReqs(res.total_requirements ?? (res.requirements || []).length);
+      setTypeCounts(res.type_counts || {});
     } catch (e) {
       Alert.alert('Directory Error', e.message);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [q, district, buyerType]);
+  }, [q, district, buyerType, minQty, maxQty, minPrice, maxPrice]);
 
   useEffect(() => {
     loadBuyers();
-  }, [loadBuyers]);
+  }, [district, buyerType]);
+
+  function resetAllFilters() {
+    setQ('');
+    setDistrict('All');
+    setBuyerType('All');
+    setMinQty('');
+    setMaxQty('');
+    setMinPrice('');
+    setMaxPrice('');
+    loadBuyers({ q: '', district: 'All', buyerType: 'All', minQty: '', maxQty: '', minPrice: '', maxPrice: '' });
+  }
 
   async function handleSendDirectOffer() {
     if (!cropName.trim() || !qty || !price) {
@@ -78,43 +125,107 @@ export default function FindBuyersScreen({ navigation }) {
     }
   }
 
+  const hasRangeFilter = Boolean(minQty.trim() || maxQty.trim() || minPrice.trim() || maxPrice.trim());
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
-        <Text style={styles.title}>🤝 {tr('Find Nearby Buyers', 'அருகிலுள்ள வாங்குபவர்கள்')}</Text>
-        <Text style={styles.sub}>
-          {tr('Direct wholesale buyers, hotels, supermarkets & traders across Tamil Nadu.', 'தமிழ்நாடு முழுவதும் நேரடி மொத்த வியாபாரிகள் & கடைகள்.')}
-        </Text>
-        <TextInput
-          style={styles.search}
-          placeholder="Search buyer, hotel, supermarket, district..."
-          value={q}
-          onChangeText={setQ}
-          returnKeyType="search"
-          onSubmitEditing={loadBuyers}
-        />
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginBottom: 6 }}>
+        <View style={styles.rowBetween}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.title}>🤝 {tr('Smart Buyer Matching', 'வாங்குபவர்கள் தேடல்')}</Text>
+            <Text style={styles.sub}>Filter by crop, district, business type, quantity &amp; target price.</Text>
+          </View>
+          <TouchableOpacity
+            style={[styles.rangeToggle, (showRanges || hasRangeFilter) && { backgroundColor: COLORS.primarySoft, borderColor: COLORS.primary }]}
+            onPress={() => setShowRanges(!showRanges)}
+          >
+            <Text style={{ fontSize: 11, fontWeight: '800', color: COLORS.primaryDeep }}>
+              🎛️ {hasRangeFilter ? 'Ranges ●' : 'Qty / ₹'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={{ flexDirection: 'row', gap: 6, marginTop: 6 }}>
+          <TextInput
+            style={[styles.search, { flex: 1, marginBottom: 0 }]}
+            placeholder="Search crop (Tomato, Onion) or buyer..."
+            value={q}
+            onChangeText={setQ}
+            returnKeyType="search"
+            onSubmitEditing={() => loadBuyers()}
+          />
+          <TouchableOpacity style={styles.applySmallBtn} onPress={() => loadBuyers()}>
+            <Text style={styles.btnText}>Apply</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.resetSmallBtn} onPress={resetAllFilters}>
+            <Text style={{ fontSize: 11.5, fontWeight: '800', color: COLORS.textSecondary }}>Reset</Text>
+          </TouchableOpacity>
+        </View>
+
+        {showRanges && (
+          <View style={styles.rangeBox}>
+            <View style={{ flexDirection: 'row', gap: 6 }}>
+              <TextInput style={styles.rangeInput} placeholder="Min Qty (kg)" keyboardType="numeric" value={minQty} onChangeText={setMinQty} />
+              <TextInput style={styles.rangeInput} placeholder="Max Qty (kg)" keyboardType="numeric" value={maxQty} onChangeText={setMaxQty} />
+            </View>
+            <View style={{ flexDirection: 'row', gap: 6, marginTop: 6 }}>
+              <TextInput style={styles.rangeInput} placeholder="Min Price (₹/kg)" keyboardType="numeric" value={minPrice} onChangeText={setMinPrice} />
+              <TextInput style={styles.rangeInput} placeholder="Max Price (₹/kg)" keyboardType="numeric" value={maxPrice} onChangeText={setMaxPrice} />
+            </View>
+          </View>
+        )}
+
+        {/* District Chips */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }} contentContainerStyle={{ gap: 6 }}>
           {DISTRICTS.map((d) => (
             <TouchableOpacity
               key={d}
               style={[styles.chip, district === d && styles.chipActive]}
               onPress={() => setDistrict(d)}
             >
-              <Text style={[styles.chipText, district === d && { color: '#fff' }]}>{d}</Text>
+              <Text style={[styles.chipText, district === d && { color: '#fff' }]}>{d === 'All' ? 'All Districts' : d}</Text>
             </TouchableOpacity>
           ))}
         </ScrollView>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-          {BUYER_TYPES.map((bt) => (
-            <TouchableOpacity
-              key={bt}
-              style={[styles.chip, buyerType === bt && { backgroundColor: COLORS.buyerBlue }]}
-              onPress={() => setBuyerType(bt)}
-            >
-              <Text style={[styles.chipText, buyerType === bt && { color: '#fff' }]}>{bt}</Text>
-            </TouchableOpacity>
-          ))}
+
+        {/* Buyer Business Type Category Pills with Counts */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 6 }} contentContainerStyle={{ gap: 6 }}>
+          {BUYER_TYPES.map((bt) => {
+            const cnt = bt === 'All' ? totalReqs : (typeCounts[bt] || 0);
+            const active = buyerType === bt;
+            return (
+              <TouchableOpacity
+                key={bt}
+                style={[styles.chip, active && { backgroundColor: COLORS.buyerBlue }]}
+                onPress={() => setBuyerType(bt)}
+              >
+                <Text style={[styles.chipText, active && { color: '#fff' }]}>
+                  {bt}{cnt > 0 ? ` (${cnt})` : ''}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </ScrollView>
+
+        {/* Mode Tabs: Active Procurement Requests vs Buyer Directory */}
+        <View style={styles.tabRow}>
+          <TouchableOpacity
+            style={[styles.tabBtn, viewMode === 'requirements' && styles.tabBtnActive]}
+            onPress={() => setViewMode('requirements')}
+          >
+            <Text style={[styles.tabText, viewMode === 'requirements' && { color: '#fff' }]}>
+              📋 Active Requests ({requirements.length})
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.tabBtn, viewMode === 'directory' && styles.tabBtnActive]}
+            onPress={() => setViewMode('directory')}
+          >
+            <Text style={[styles.tabText, viewMode === 'directory' && { color: '#fff' }]}>
+              🏢 Buyers ({buyers.length})
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {loading ? (
@@ -126,7 +237,64 @@ export default function FindBuyersScreen({ navigation }) {
           contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadBuyers(); }} />}
         >
-          {buyers.length === 0 ? (
+          {viewMode === 'requirements' ? (
+            requirements.length === 0 ? (
+              <View style={[styles.card, SHADOW, { alignItems: 'center', paddingVertical: 24 }]}>
+                <Text style={{ fontSize: 28 }}>📋</Text>
+                <Text style={{ fontWeight: '800', color: COLORS.text, marginTop: 6 }}>No procurement requests match these filters.</Text>
+                <TouchableOpacity style={[styles.btnGreen, { marginTop: 10, paddingHorizontal: 18 }]} onPress={resetAllFilters}>
+                  <Text style={styles.btnText}>Reset Filters</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              requirements.map((req) => {
+                const phone = (req.contact_phone || req.buyer_phone_user || '').replace(/[^0-9]/g, '');
+                return (
+                  <View key={req.id} style={[styles.card, SHADOW]}>
+                    <View style={styles.rowBetween}>
+                      <Text style={styles.cardTitle}>🌱 {req.crop_name}</Text>
+                      <View style={styles.typePill}>
+                        <Text style={styles.typeText}>{req.canonical_business_type || req.business_type}</Text>
+                      </View>
+                    </View>
+                    <Text style={styles.meta}>🏢 Buyer: {req.buyer_name || req.registered_buyer_name}</Text>
+                    <Text style={styles.meta}>
+                      ⚖️ Qty: {req.required_quantity} {req.unit || 'kg'} &bull; 💰 Target: {req.target_price ? `₹${req.target_price}/${req.unit || 'kg'}` : 'Market Rate'}
+                    </Text>
+                    <Text style={styles.meta}>📍 {req.village_town ? `${req.village_town}, ` : ''}{req.district}</Text>
+                    {!!req.notes && <Text style={[styles.meta, { fontStyle: 'italic' }]}>📝 {req.notes}</Text>}
+                    <View style={styles.actions}>
+                      {user?.role === 'farmer' && (
+                        <TouchableOpacity
+                          style={styles.btnAmber}
+                          onPress={() => {
+                            setOfferBuyer({ id: req.buyer_id, name: req.buyer_name || req.registered_buyer_name });
+                            setCropName(req.crop_name || '');
+                            setQty(String(req.required_quantity || 100));
+                            setPrice(String(req.target_price || 25));
+                            setNotes('');
+                          }}
+                        >
+                          <Text style={styles.btnText}>📤 Send Offer</Text>
+                        </TouchableOpacity>
+                      )}
+                      <TouchableOpacity
+                        style={styles.btnGreen}
+                        onPress={() => navigation?.navigate('Chat', { recipientId: req.buyer_id, recipientName: req.buyer_name || req.registered_buyer_name })}
+                      >
+                        <Text style={styles.btnText}>💬 Chat</Text>
+                      </TouchableOpacity>
+                      {phone.length >= 10 && (
+                        <TouchableOpacity style={styles.btnBlue} onPress={() => Linking.openURL(`tel:${phone}`)}>
+                          <Text style={styles.btnText}>📞 Call</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  </View>
+                );
+              })
+            )
+          ) : buyers.length === 0 ? (
             <Text style={styles.empty}>No buyers found matching your filter.</Text>
           ) : (
             buyers.map((b) => {
@@ -208,16 +376,25 @@ export default function FindBuyersScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: COLORS.bg },
-  header: { backgroundColor: '#fff', padding: 16, borderBottomWidth: 1, borderColor: COLORS.border },
-  title: { fontSize: 20, fontWeight: '900', color: COLORS.text },
-  sub: { fontSize: 12, color: COLORS.textMuted, marginTop: 2, marginBottom: 10 },
+  header: { backgroundColor: '#fff', padding: 14, borderBottomWidth: 1, borderColor: COLORS.border },
+  title: { fontSize: 18, fontWeight: '900', color: COLORS.text },
+  sub: { fontSize: 11.5, color: COLORS.textMuted, marginTop: 2 },
+  rangeToggle: { backgroundColor: '#f8fafc', borderWidth: 1, borderColor: COLORS.border, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 9 },
   search: {
     backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1',
-    borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 13, marginBottom: 10,
+    borderRadius: 10, paddingHorizontal: 11, paddingVertical: 8, fontSize: 13,
   },
-  chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: '#f1f5f9' },
+  applySmallBtn: { backgroundColor: COLORS.primary, paddingHorizontal: 12, borderRadius: 10, justifyContent: 'center' },
+  resetSmallBtn: { backgroundColor: '#f1f5f9', borderWidth: 1, borderColor: '#cbd5e1', paddingHorizontal: 10, borderRadius: 10, justifyContent: 'center' },
+  rangeBox: { backgroundColor: '#f8fafc', borderRadius: 10, padding: 8, marginTop: 8, borderWidth: 1, borderColor: '#e2e8f0' },
+  rangeInput: { flex: 1, backgroundColor: '#fff', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7, fontSize: 12 },
+  chip: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999, backgroundColor: '#f1f5f9' },
   chipActive: { backgroundColor: COLORS.primary },
   chipText: { fontSize: 11, fontWeight: '800', color: COLORS.textSecondary },
+  tabRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  tabBtn: { flex: 1, paddingVertical: 8, borderRadius: 9, backgroundColor: '#f1f5f9', alignItems: 'center' },
+  tabBtnActive: { backgroundColor: COLORS.primaryDeep },
+  tabText: { fontSize: 11.5, fontWeight: '800', color: COLORS.textSecondary },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   empty: { textAlign: 'center', color: COLORS.textMuted, marginTop: 40, fontSize: 14 },
   card: {
