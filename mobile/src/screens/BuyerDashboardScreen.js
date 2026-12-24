@@ -327,6 +327,28 @@ export default function BuyerDashboardScreen({ navigation }) {
           </TouchableOpacity>
         </View>
 
+        {/* Dedicated Nearby Farmers & Products + Meeting Reschedule Module Quick Bars */}
+        <TouchableOpacity
+          style={[styles.rescheduleModuleBar, { backgroundColor: '#ecfdf5', borderColor: '#6ee7b7', marginBottom: 6 }]}
+          onPress={() => navigation?.navigate('NearbyBuyer')}
+          activeOpacity={0.85}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+            <Text style={{ fontSize: 18 }}>📍</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.rescheduleModuleTitle, { color: '#065f46' }]}>
+                {lang === 'ta' ? 'அருகிலுள்ள விவசாயிகள் & பொருட்கள்' : 'Nearby Farmers & Products'}
+              </Text>
+              <Text style={[styles.rescheduleModuleSub, { color: '#047857' }]} numberOfLines={1}>
+                Find closest verified farms &amp; fresh produce by distance (km)
+              </Text>
+            </View>
+          </View>
+          <View style={[styles.rescheduleModulePill, { backgroundColor: COLORS.primary }]}>
+            <Text style={styles.rescheduleModulePillText}>Nearby →</Text>
+          </View>
+        </TouchableOpacity>
+
         {/* Dedicated Meeting Reschedule Module Quick Bar */}
         <TouchableOpacity
           style={styles.rescheduleModuleBar}

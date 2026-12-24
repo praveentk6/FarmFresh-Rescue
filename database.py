@@ -820,11 +820,49 @@ def init_db():
 
     cursor.execute("PRAGMA table_info(seller_verifications)")
     sv_cols = [r[1] for r in cursor.fetchall()]
-    if 'email' not in sv_cols:
+    for col_name, col_def in [
+        ('email', 'TEXT'),
+        ('unique_auth_code', 'TEXT'),
+        ('verification_hash', 'TEXT'),
+        ('otp_verified', 'INTEGER DEFAULT 0'),
+        ('otp_verified_at', 'TIMESTAMP'),
+        ('aadhaar_last4', 'TEXT'),
+        ('pan_or_gst', 'TEXT'),
+        ('upi_or_bank_holder', 'TEXT'),
+        ('farm_lat', 'REAL'),
+        ('farm_lng', 'REAL'),
+        ('farm_pincode', 'TEXT'),
+        ('selfie_proof_file', 'TEXT'),
+        ('trust_score', 'INTEGER DEFAULT 0'),
+    ]:
+        if col_name not in sv_cols:
+            try:
+                cursor.execute(f"ALTER TABLE seller_verifications ADD COLUMN {col_name} {col_def}")
+            except Exception:
+                pass
+
+    cursor.execute("PRAGMA table_info(users)")
+    u_cols = [r[1] for r in cursor.fetchall()]
+    if 'seller_auth_id' not in u_cols:
         try:
-            cursor.execute("ALTER TABLE seller_verifications ADD COLUMN email TEXT")
+            cursor.execute("ALTER TABLE users ADD COLUMN seller_auth_id TEXT")
         except Exception:
             pass
+
+    cursor.execute('''
+    CREATE TABLE IF NOT EXISTS seller_verification_otps (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        farmer_id INTEGER NOT NULL,
+        target_email TEXT,
+        target_phone TEXT,
+        otp_code TEXT NOT NULL,
+        expires_at TIMESTAMP NOT NULL,
+        verified INTEGER DEFAULT 0,
+        verified_at TIMESTAMP,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (farmer_id) REFERENCES users(id) ON DELETE CASCADE
+    )
+    ''')
 
     # Migrations for chat_messages & listings
     cursor.execute("PRAGMA table_info(chat_messages)")
@@ -4846,22 +4884,127 @@ def get_meeting_reschedule_history(meeting_id):
 # SELLER VERIFICATION SYSTEM
 # ----------------------------------------------------------------------------
 
+SAMPLE_DOC_NUMBERS = {
+    'TN-AGRI-UZH-2026-88412',
+    'TNOCD-ORG-2026-44109',
+    'FSSAI-TN-224260009184',
+}
+
+
+def create_seller_verification_otp(farmer_id, target_email='', target_phone=''):
+    """Generate a unique 6-digit OTP challenge for multi-factor Seller Verification."""
+    import random
+    conn = get_db()
+    cursor = conn.cursor()
+    otp_code = f"{random.randint(100000, 999999)}"
+    now = datetime.now()
+    expires = now + timedelta(minutes=10)
+    cursor.execute("DELETE FROM seller_verification_otps WHERE farmer_id = ? AND verified = 0", (farmer_id,))
+    cursor.execute("""
+        INSERT INTO seller_verification_otps (farmer_id, target_email, target_phone, otp_code, expires_at, verified, created_at)
+        VALUES (?, ?, ?, ?, ?, 0, ?)
+    """, (farmer_id, target_email, target_phone, otp_code, expires.strftime('%Y-%m-%d %H:%M:%S'), now.strftime('%Y-%m-%d %H:%M:%S')))
+    conn.commit()
+    conn.close()
+    return otp_code, expires.strftime('%Y-%m-%d %H:%M:%S')
+
+
+def verify_seller_verification_otp(farmer_id, otp_code):
+    """Validate a 6-digit Seller Verification OTP challenge."""
+    clean_otp = str(otp_code or '').strip()
+    if len(clean_otp) != 6 or not clean_otp.isdigit():
+        return False, "Please enter a valid 6-digit OTP code."
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT * FROM seller_verification_otps
+        WHERE farmer_id = ? AND otp_code = ?
+        ORDER BY id DESC LIMIT 1
+    """, (farmer_id, clean_otp))
+    row = cursor.fetchone()
+    if not row:
+        conn.close()
+        return False, "Invalid OTP code. Please check the 6-digit code and try again."
+    now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    if str(row['expires_at']) < now_str:
+        conn.close()
+        return False, "OTP code has expired. Tap 'Send Verification OTP' to get a fresh code."
+    cursor.execute("""
+        UPDATE seller_verification_otps
+        SET verified = 1, verified_at = ?
+        WHERE id = ?
+    """, (now_str, row['id']))
+    conn.commit()
+    conn.close()
+    return True, "OTP identity check verified! You can now submit your Seller Verification."
+
+
+def has_verified_seller_otp(farmer_id):
+    """Check if farmer completed a seller verification OTP challenge within the last 24 hours."""
+    conn = get_db()
+    cutoff = (datetime.now() - timedelta(hours=24)).strftime('%Y-%m-%d %H:%M:%S')
+    row = conn.execute("""
+        SELECT verified_at FROM seller_verification_otps
+        WHERE farmer_id = ? AND verified = 1 AND verified_at >= ?
+        ORDER BY id DESC LIMIT 1
+    """, (farmer_id, cutoff)).fetchone()
+    conn.close()
+    return (True, row['verified_at']) if row else (False, None)
+
+
 def submit_seller_verification(farmer_id, seller_name, mobile_number, farm_name=None, farm_address=None,
                                farm_location=None, district=None, document_type='Farmer ID / Uzhavar Attai', document_number=None,
-                               document_file=None, additional_document_file=None, email=None):
+                               document_file=None, additional_document_file=None, email=None,
+                               aadhaar_last4=None, pan_or_gst=None, upi_or_bank_holder=None,
+                               farm_lat=None, farm_lng=None, farm_pincode=None,
+                               selfie_proof_file=None, otp_verified=False, otp_verified_at=None):
     """
-    Farmer submits verification details and documents for administrative approval.
+    Farmer submits multi-factor unique verification details and documents for administrative approval.
+    Includes Government ID uniqueness check, unique auth code (FFR-VRF-YYYY-XXXXXX), SHA-256 fingerprint,
+    OTP verification check, farm GPS geo-tag, and automatic trust score (0-100%).
     """
+    import hashlib
+    import secrets
     try:
         conn = get_db()
         cursor = conn.cursor()
         now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
 
         # Fallback values
-        farm_address = farm_address or ''
-        farm_location = farm_location or farm_address
-        district = district or 'Tamil Nadu'
-        document_type = document_type or 'Identity Document'
+        farm_address = (farm_address or '').strip()
+        farm_location = (farm_location or farm_address).strip()
+        district = (district or 'Tamil Nadu').strip()
+        document_type = (document_type or 'Identity Document').strip()
+        clean_doc_no = (document_number or '').strip().upper()
+        clean_aadhaar = ''.join(ch for ch in str(aadhaar_last4 or '') if ch.isdigit())[-4:]
+        clean_pan_gst = (pan_or_gst or '').strip().upper()
+        clean_bank = (upi_or_bank_holder or '').strip()
+        clean_pin = ''.join(ch for ch in str(farm_pincode or '') if ch.isdigit())[:6]
+
+        # Uniqueness lock: prevent same non-sample Government ID from being used by two different sellers
+        if clean_doc_no and clean_doc_no not in SAMPLE_DOC_NUMBERS:
+            dup = cursor.execute("""
+                SELECT farmer_id FROM seller_verifications
+                WHERE UPPER(TRIM(COALESCE(document_number, ''))) = ?
+                  AND farmer_id != ?
+                  AND status IN ('Verified', 'Verification Pending', 'Pending Verification')
+                LIMIT 1
+            """, (clean_doc_no, farmer_id)).fetchone()
+            if dup:
+                conn.close()
+                return False, f"Government ID / License '{clean_doc_no}' is already linked to another seller account. Each seller must use a unique ID.", None
+
+        if clean_pan_gst:
+            dup_pan = cursor.execute("""
+                SELECT farmer_id FROM seller_verifications
+                WHERE UPPER(TRIM(COALESCE(pan_or_gst, ''))) = ?
+                  AND farmer_id != ?
+                  AND status IN ('Verified', 'Verification Pending', 'Pending Verification')
+                LIMIT 1
+            """, (clean_pan_gst, farmer_id)).fetchone()
+            if dup_pan:
+                conn.close()
+                return False, f"PAN / GST / FSSAI ID '{clean_pan_gst}' is already registered to another seller account.", None
 
         # Fallback email from user account if not supplied
         if not email:
@@ -4870,25 +5013,54 @@ def submit_seller_verification(farmer_id, seller_name, mobile_number, farm_name=
             if u_row:
                 email = u_row['email']
 
+        # Compute Multi-Factor Trust Score (0-100%)
+        trust_score = 0
+        if otp_verified:
+            trust_score += 25
+        if clean_doc_no or clean_aadhaar:
+            trust_score += 25
+        if document_file:
+            trust_score += 25
+        if farm_lat is not None and farm_lng is not None:
+            trust_score += 15
+        if selfie_proof_file or clean_bank or clean_pan_gst:
+            trust_score += 10
+        trust_score = min(100, trust_score)
+
+        # Generate Unique Seller Verification Auth ID & Tamper-Evident SHA-256 Fingerprint
+        yr = datetime.now().strftime('%Y')
+        unique_auth_code = f"FFR-VRF-{yr}-{secrets.token_hex(3).upper()}"
+        raw_fp = f"{farmer_id}|{seller_name}|{clean_doc_no}|{clean_aadhaar}|{clean_pan_gst}|{farm_lat}|{farm_lng}|{int(bool(otp_verified))}|{now_str}"
+        verification_hash = hashlib.sha256(raw_fp.encode('utf-8')).hexdigest()[:24].upper()
+
         cursor.execute("""
             INSERT INTO seller_verifications (
                 farmer_id, seller_name, mobile_number, farm_name, farm_address,
                 farm_location, district, document_type, document_number,
-                document_file, additional_document_file, email, status, submitted_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Verification Pending', ?)
+                document_file, additional_document_file, email,
+                unique_auth_code, verification_hash, otp_verified, otp_verified_at,
+                aadhaar_last4, pan_or_gst, upi_or_bank_holder,
+                farm_lat, farm_lng, farm_pincode, selfie_proof_file, trust_score,
+                status, submitted_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Verification Pending', ?)
         """, (
             farmer_id, seller_name, mobile_number, farm_name, farm_address,
-            farm_location, district, document_type, document_number,
-            document_file, additional_document_file, email, now_str
+            farm_location, district, document_type, clean_doc_no or document_number,
+            document_file, additional_document_file, email,
+            unique_auth_code, verification_hash, 1 if otp_verified else 0, otp_verified_at,
+            clean_aadhaar or None, clean_pan_gst or None, clean_bank or None,
+            farm_lat, farm_lng, clean_pin or None, selfie_proof_file, trust_score,
+            now_str
         ))
         v_id = cursor.lastrowid
 
         # Update farmer's profile status in users table
         cursor.execute("""
             UPDATE users
-            SET verification_status = 'Verification Pending'
+            SET verification_status = 'Verification Pending',
+                seller_auth_id = COALESCE(seller_auth_id, ?)
             WHERE id = ?
-        """, (farmer_id,))
+        """, (unique_auth_code, farmer_id))
         conn.commit()
 
         # Notify admins
@@ -4897,14 +5069,14 @@ def submit_seller_verification(farmer_id, seller_name, mobile_number, farm_name=
         for a in admins:
             create_notification(
                 a['id'],
-                f"New Seller Verification: {seller_name} 📋",
-                f"Farmer {seller_name} ({district or 'Tamil Nadu'}) submitted documents for verification.",
+                f"New Seller Verification: {seller_name} ({unique_auth_code}) 🛡️",
+                f"Farmer {seller_name} ({district}) submitted unique auth verification • Trust Score: {trust_score}% • OTP: {'Verified' if otp_verified else 'Pending'}.",
                 notif_type='info',
                 link="/admin"
             )
 
         conn.close()
-        return True, "Verification submitted successfully and is under admin review.", v_id
+        return True, f"Verification submitted ({unique_auth_code}, Trust Score {trust_score}%) and sent for Admin approval.", v_id
     except Exception as e:
         return False, str(e), None
 
@@ -4985,23 +5157,24 @@ def admin_review_seller_verification(verification_id, admin_id, action, rejectio
                 WHERE id = ?
             """, (notes, now_str, reviewer_id, verification_id))
 
+            auth_code = v_dict.get('unique_auth_code') or f"FFR-VRF-{datetime.now().strftime('%Y')}-{verification_id:06d}"
             cursor.execute("""
                 UPDATE users
-                SET verification_status = 'Verified', is_verified_seller = 1
+                SET verification_status = 'Verified', is_verified_seller = 1, seller_auth_id = ?
                 WHERE id = ?
-            """, (v_dict['farmer_id'],))
+            """, (auth_code, v_dict['farmer_id']))
             conn.commit()
             conn.close()
 
             # Notify the farmer
             create_notification(
                 v_dict['farmer_id'],
-                "Seller Verification Approved! 🏅",
-                "Congratulations! Your seller profile and documents have been verified. You now display the green Verified Seller badge across all listings.",
+                f"Seller Verification Approved! ({auth_code}) 🏅",
+                f"Congratulations! Your unique Seller Auth ID {auth_code} is now Verified. You display the green Verified Seller badge across all listings.",
                 notif_type='order',
                 link="/farmer"
             )
-            return True, "Seller verified successfully! Green badge enabled."
+            return True, f"Seller verified successfully! Unique Auth ID {auth_code} & green badge enabled."
 
         elif action_lower in ('reject', 'rejected'):
             if not rejection_reason or not rejection_reason.strip():

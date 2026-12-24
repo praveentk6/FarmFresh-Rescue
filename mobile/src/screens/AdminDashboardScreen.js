@@ -541,10 +541,55 @@ export default function AdminDashboardScreen({ route, navigation }) {
                     </View>
                     <Text style={styles.meta}>👨‍🌾 {v.seller_name} &bull; 📞 {v.mobile_number}</Text>
                     {!!v.email && <Text style={styles.meta}>✉️ {v.email}</Text>}
-                    <Text style={styles.meta}>📍 {v.farm_address || v.farm_location} ({v.district})</Text>
+                    <Text style={styles.meta}>📍 {v.farm_address || v.farm_location} ({v.district}){v.farm_pincode ? ` - ${v.farm_pincode}` : ''}</Text>
                     <Text style={styles.meta}>
                       🪪 {v.document_type}{v.document_number ? ` • ${v.document_number}` : ''}
                     </Text>
+
+                    {/* Unique Multi-Factor Seller Auth Summary */}
+                    <View style={{
+                      marginTop: 8, padding: 9, borderRadius: 10,
+                      backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1',
+                    }}>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 4 }}>
+                        {!!v.unique_auth_code && (
+                          <View style={{ backgroundColor: '#dcfce7', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 }}>
+                            <Text style={{ fontSize: 10, fontWeight: '900', color: '#14532d' }}>🆔 {v.unique_auth_code}</Text>
+                          </View>
+                        )}
+                        <View style={{ backgroundColor: Number(v.trust_score || 0) >= 75 ? '#dcfce7' : '#fef3c7', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 }}>
+                          <Text style={{ fontSize: 10, fontWeight: '900', color: Number(v.trust_score || 0) >= 75 ? '#15803d' : '#92400e' }}>
+                            🛡️ Trust: {v.trust_score ?? 50}%
+                          </Text>
+                        </View>
+                        <View style={{ backgroundColor: v.otp_verified ? '#dbeafe' : '#fee2e2', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 }}>
+                          <Text style={{ fontSize: 10, fontWeight: '900', color: v.otp_verified ? '#1e40af' : '#b91c1c' }}>
+                            {v.otp_verified ? '✅ OTP Verified' : '⏳ OTP Pending'}
+                          </Text>
+                        </View>
+                      </View>
+                      {!!v.aadhaar_last4 && <Text style={styles.meta}>🔐 Aadhaar Last 4: XXXX-XXXX-{v.aadhaar_last4}</Text>}
+                      {!!v.pan_or_gst && <Text style={styles.meta}>🏛️ PAN / GST / FSSAI: {v.pan_or_gst}</Text>}
+                      {!!v.upi_or_bank_holder && <Text style={styles.meta}>🏦 Bank / UPI Holder: {v.upi_or_bank_holder}</Text>}
+                      {v.farm_lat != null && v.farm_lng != null && (
+                        <Text style={styles.meta}>🛰️ GPS Geo-Tag: {Number(v.farm_lat).toFixed(4)}, {Number(v.farm_lng).toFixed(4)}</Text>
+                      )}
+                      {!!v.verification_hash && (
+                        <Text style={{ fontSize: 10, color: COLORS.textMuted, marginTop: 2, fontFamily: 'monospace' }}>
+                          SHA-256: {v.verification_hash}
+                        </Text>
+                      )}
+                    </View>
+
+                    {!!v.selfie_url && (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 }}>
+                        <Image source={{ uri: v.selfie_url }} style={{ width: 54, height: 54, borderRadius: 10, backgroundColor: '#e2e8f0' }} />
+                        <Text style={[styles.meta, { flex: 1, fontWeight: '700', color: COLORS.primaryDeep }]}>
+                          🤳 Live Farm-Gate Selfie Attached
+                        </Text>
+                      </View>
+                    )}
+
                     {!!v.rejection_reason && (
                       <Text style={[styles.meta, { color: COLORS.danger, fontWeight: '700' }]}>
                         Reason: {v.rejection_reason}

@@ -69,7 +69,11 @@ export default function SellerProfileScreen({ route, navigation }) {
           <Text style={styles.meta}>📍 {seller.location || seller.district}, {seller.district || 'Tamil Nadu'}</Text>
           <View style={styles.badges}>
             {seller.is_verified_seller && (
-              <View style={styles.verBadge}><Text style={styles.verText}>🛡️ Verified Seller</Text></View>
+              <View style={styles.verBadge}>
+                <Text style={styles.verText}>
+                  🛡️ Verified Seller{seller.seller_auth_id ? ` • ${seller.seller_auth_id}` : ''}
+                </Text>
+              </View>
             )}
             <View style={styles.ratBadge}>
               <Text style={styles.ratText}>★ {Number(rating.average_rating || 4.8).toFixed(1)} ({rating.total_reviews || reviews.length})</Text>

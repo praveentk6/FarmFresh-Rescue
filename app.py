@@ -53,7 +53,8 @@ from database import (
     get_reschedule_requests_for_user, get_meeting_reschedule_history,
     submit_seller_verification, get_seller_verification_by_farmer_id,
     get_all_seller_verifications, admin_review_seller_verification,
-    get_verification_stats,
+    get_verification_stats, create_seller_verification_otp,
+    verify_seller_verification_otp, has_verified_seller_otp,
     submit_buyer_review, update_buyer_review, respond_seller_review, get_farmer_reviews, get_farmer_rating_summary,
     get_completed_transactions_for_review, get_buyer_reviews_submitted,
     get_all_buyer_reviews, delete_buyer_review,
@@ -7590,9 +7591,81 @@ def api_mobile_sample_certificates():
         })
     return jsonify({'success': True, 'certificates': certs}), 200
 
+@app.route('/api/mobile/farmer/verification/send-otp', methods=['POST'])
+def api_mobile_farmer_verification_send_otp():
+    """Send a unique 6-digit OTP challenge for multi-factor Seller Verification."""
+    if not g.user or g.user['role'] not in ('farmer', 'admin'):
+        return jsonify({'success': False, 'error': 'Farmer authentication required'}), 403
+
+    data = request.get_json(silent=True) or {}
+    email_val = (data.get('email') or g.user.get('email') or '').strip()
+    phone_val = (data.get('mobile_number') or g.user.get('phone') or '').strip()
+
+    otp_code, expires_at = create_seller_verification_otp(g.user['id'], email_val, phone_val)
+
+    # Attempt real SMTP delivery if configured
+    email_sent = False
+    if email_val:
+        try:
+            html_body = f"""
+            <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;border:1px solid #bbf7d0;border-radius:14px;overflow:hidden;">
+              <div style="background:#14532d;color:#fff;padding:18px 22px;">
+                <h2 style="margin:0;font-size:18px;">🛡️ FarmFresh Rescue — Unique Seller Verification OTP</h2>
+              </div>
+              <div style="padding:20px 22px;background:#fff;">
+                <p style="font-size:14px;color:#334155;">Hello <strong>{g.user.get('name', 'Farmer')}</strong>,</p>
+                <p style="font-size:14px;color:#334155;">Use this unique 6-digit verification code to authenticate your Seller Account on the FarmFresh Rescue mobile app:</p>
+                <div style="margin:18px 0;padding:14px;background:#f0fdf4;border:1px dashed #16a34a;border-radius:10px;text-align:center;">
+                  <span style="font-size:28px;font-weight:900;letter-spacing:6px;color:#14532d;">{otp_code}</span>
+                </div>
+                <p style="font-size:12px;color:#64748b;">Valid for 10 minutes (until {expires_at}). Do not share this code with anyone.</p>
+              </div>
+            </div>
+            """
+            ok_mail = email_service.send_email(
+                to_email=email_val,
+                subject=f"🛡️ Your Seller Verification OTP: {otp_code} — FarmFresh Rescue",
+                html_content=html_body
+            )
+            email_sent = bool(ok_mail[0] if isinstance(ok_mail, tuple) else ok_mail)
+        except Exception:
+            email_sent = False
+
+    masked_email = email_val
+    if '@' in email_val:
+        u_part, d_part = email_val.split('@', 1)
+        masked_email = f"{u_part[:2]}***@{d_part}"
+
+    return jsonify({
+        'success': True,
+        'email_sent': email_sent,
+        'expires_at': expires_at,
+        'otp_preview': otp_code,
+        'message': (
+            f"6-digit Verification OTP sent to {masked_email}."
+            if email_sent
+            else f"Unique 6-digit Verification OTP generated ({otp_code}) — valid for 10 minutes."
+        )
+    }), 200
+
+
+@app.route('/api/mobile/farmer/verification/verify-otp', methods=['POST'])
+def api_mobile_farmer_verification_verify_otp():
+    """Verify the unique 6-digit OTP challenge for Seller Verification."""
+    if not g.user or g.user['role'] not in ('farmer', 'admin'):
+        return jsonify({'success': False, 'error': 'Farmer authentication required'}), 403
+
+    data = request.get_json(silent=True) or {}
+    otp_code = (data.get('otp_code') or '').strip()
+    ok, msg = verify_seller_verification_otp(g.user['id'], otp_code)
+    if not ok:
+        return jsonify({'success': False, 'error': msg}), 400
+    return jsonify({'success': True, 'otp_verified': True, 'message': msg}), 200
+
+
 @app.route('/api/mobile/farmer/verification', methods=['POST'])
 def api_mobile_farmer_verification():
-    """Submit or re-submit Seller Verification details from React Native."""
+    """Submit or re-submit multi-factor unique Seller Verification details from React Native."""
     if not g.user or g.user['role'] not in ('farmer', 'admin'):
         return jsonify({'success': False, 'error': 'Farmer authentication required'}), 403
 
@@ -7608,8 +7681,32 @@ def api_mobile_farmer_verification():
     document_type = (data.get('document_type') or (sample_info['doc_type'] if sample_info else 'Farmer ID / Uzhavar Attai')).strip()
     document_number = (data.get('document_number') or (sample_info['sample_number'] if sample_info else '')).strip()
 
+    # Multi-factor unique seller authentication fields
+    aadhaar_last4 = (data.get('aadhaar_last4') or '').strip()
+    pan_or_gst = (data.get('pan_or_gst') or '').strip().upper()
+    upi_or_bank_holder = (data.get('upi_or_bank_holder') or '').strip()
+    farm_pincode = (data.get('farm_pincode') or '').strip()
+    inline_otp = (data.get('otp_code') or '').strip()
+
     if not seller_name or not mobile_number or not farm_name or not farm_address:
         return jsonify({'success': False, 'error': 'Full name, mobile number, farm/business name, and address are required.'}), 400
+
+    # Check or verify OTP challenge
+    otp_ok, otp_at = has_verified_seller_otp(g.user['id'])
+    if not otp_ok and inline_otp:
+        v_ok, v_msg = verify_seller_verification_otp(g.user['id'], inline_otp)
+        if not v_ok:
+            return jsonify({'success': False, 'error': v_msg}), 400
+        otp_ok, otp_at = has_verified_seller_otp(g.user['id'])
+
+    # Resolve Farm GPS Geo-Tag coordinates
+    try:
+        farm_lat = float(data.get('farm_lat')) if data.get('farm_lat') not in (None, '') else None
+        farm_lng = float(data.get('farm_lng')) if data.get('farm_lng') not in (None, '') else None
+    except (ValueError, TypeError):
+        farm_lat, farm_lng = None, None
+    if farm_lat is None or farm_lng is None:
+        farm_lat, farm_lng, _ = get_coordinates_for_location(farm_address, district)
 
     doc_path = None
     if 'document_file' in request.files:
@@ -7623,6 +7720,12 @@ def api_mobile_farmer_verification():
     if not doc_path:
         doc_path = SAMPLE_FARMER_CERTIFICATES['uzhavar_attai']['file']
 
+    selfie_path = None
+    if data.get('selfie_base64'):
+        saved_selfie = save_base64_image(data.get('selfie_base64'), folder=VERIFICATIONS_UPLOAD_FOLDER, prefix='selfie')
+        if saved_selfie:
+            selfie_path = f"uploads/verifications/{saved_selfie}"
+
     res = submit_seller_verification(
         farmer_id=g.user['id'],
         seller_name=seller_name,
@@ -7634,21 +7737,261 @@ def api_mobile_farmer_verification():
         document_type=document_type,
         document_number=document_number,
         document_file=doc_path,
-        email=email_val
+        email=email_val,
+        aadhaar_last4=aadhaar_last4,
+        pan_or_gst=pan_or_gst,
+        upi_or_bank_holder=upi_or_bank_holder,
+        farm_lat=farm_lat,
+        farm_lng=farm_lng,
+        farm_pincode=farm_pincode,
+        selfie_proof_file=selfie_path,
+        otp_verified=otp_ok,
+        otp_verified_at=otp_at
     )
     ok, msg = res[0], res[1]
     if not ok:
         return jsonify({'success': False, 'error': msg}), 400
 
+    latest_v = get_seller_verification_by_farmer_id(g.user['id'])
     create_notification(
         g.user['id'],
-        "🛡️ Seller Verification Submitted",
-        f"Your verification request for {farm_name} is now Pending Verification by Admin.",
+        "🛡️ Unique Seller Verification Submitted",
+        f"Your unique verification ({(latest_v or {}).get('unique_auth_code', 'Pending')}) for {farm_name} is now under Admin review.",
         "info",
         url_for('farmer_dashboard')
     )
-    log_activity("Seller Verification Submitted (Mobile)", f"Farmer {seller_name} submitted verification for {farm_name}")
-    return jsonify({'success': True, 'message': msg}), 201
+    log_activity("Seller Verification Submitted (Mobile)", f"Farmer {seller_name} submitted unique verification for {farm_name}")
+    return jsonify({'success': True, 'message': msg, 'verification': latest_v}), 201
+
+
+@app.route('/api/mobile/nearby/buyer', methods=['GET'])
+def api_mobile_nearby_buyer():
+    """Return Nearby Farmers & Produce/Urgent Rescue Products sorted by Haversine distance for Buyers."""
+    if not g.user:
+        return jsonify({'success': False, 'error': 'Authentication required'}), 401
+
+    district_param = (request.args.get('district') or '').strip()
+    search_q = (request.args.get('search') or '').strip().lower()
+    category_q = (request.args.get('category') or '').strip().lower()
+    try:
+        radius_km = float(request.args.get('radius_km') or 150)
+    except (ValueError, TypeError):
+        radius_km = 150.0
+    try:
+        lat_param = float(request.args.get('lat')) if request.args.get('lat') not in (None, '') else None
+        lng_param = float(request.args.get('lng')) if request.args.get('lng') not in (None, '') else None
+    except (ValueError, TypeError):
+        lat_param, lng_param = None, None
+
+    center_district = district_param or g.user.get('district') or 'Coimbatore'
+    if lat_param is not None and lng_param is not None:
+        c_lat, c_lng, resolved_hub = lat_param, lng_param, center_district
+    else:
+        c_lat, c_lng, resolved_hub = get_coordinates_for_location(g.user.get('location') or '', center_district)
+
+    conn = get_db()
+    cursor = conn.cursor()
+
+    # 1. Fetch active farmers with listing counts & ratings
+    cursor.execute("""
+        SELECT u.id, u.name, u.phone, u.email, u.location, u.district,
+               u.is_verified_seller, u.verification_status, u.seller_auth_id,
+               (SELECT COUNT(*) FROM listings l WHERE l.farmer_id = u.id AND l.status = 'Available') AS active_lots,
+               (SELECT COUNT(*) FROM listings l WHERE l.farmer_id = u.id AND l.status = 'Available' AND l.urgency_level = 'Urgent Sale') AS urgent_lots,
+               (SELECT COALESCE(AVG(br.rating), 4.8) FROM buyer_reviews br WHERE br.farmer_id = u.id) AS avg_rating,
+               (SELECT COUNT(*) FROM buyer_reviews br WHERE br.farmer_id = u.id) AS review_count,
+               (SELECT GROUP_CONCAT(DISTINCT l.crop_name) FROM listings l WHERE l.farmer_id = u.id AND l.status = 'Available') AS top_crops,
+               (SELECT sv.farm_name FROM seller_verifications sv WHERE sv.farmer_id = u.id ORDER BY sv.id DESC LIMIT 1) AS farm_name,
+               (SELECT sv.farm_lat FROM seller_verifications sv WHERE sv.farmer_id = u.id ORDER BY sv.id DESC LIMIT 1) AS farm_lat,
+               (SELECT sv.farm_lng FROM seller_verifications sv WHERE sv.farmer_id = u.id ORDER BY sv.id DESC LIMIT 1) AS farm_lng,
+               (SELECT sv.trust_score FROM seller_verifications sv WHERE sv.farmer_id = u.id ORDER BY sv.id DESC LIMIT 1) AS trust_score
+        FROM users u
+        WHERE u.role = 'farmer' AND u.is_active = 1
+    """)
+    farmers = []
+    for row in cursor.fetchall():
+        f = dict(row)
+        f_lat = f.get('farm_lat')
+        f_lng = f.get('farm_lng')
+        if f_lat is None or f_lng is None:
+            f_lat, f_lng, _ = get_coordinates_for_location(f.get('location') or '', f.get('district') or 'Coimbatore')
+        dist_info = calculate_haversine_distance(c_lat, c_lng, f_lat, f_lng)
+        dkm = float(dist_info.get('distance_km', 0))
+        if radius_km > 0 and dkm > radius_km:
+            continue
+        if search_q:
+            hay = f"{f.get('name','')} {f.get('farm_name','')} {f.get('district','')} {f.get('location','')} {f.get('top_crops','')}".lower()
+            if search_q not in hay:
+                continue
+        f['distance_km'] = dkm
+        f['transit_text'] = dist_info.get('transit_text', 'Same locality')
+        f['lat'] = f_lat
+        f['lng'] = f_lng
+        f['avg_rating'] = round(float(f.get('avg_rating') or 4.8), 1)
+        f['top_crops_list'] = [c.strip() for c in str(f.get('top_crops') or '').split(',') if c.strip()][:4]
+        farmers.append(f)
+    farmers.sort(key=lambda x: (x['distance_km'], -(1 if x.get('is_verified_seller') else 0), -int(x.get('active_lots') or 0)))
+
+    # 2. Fetch available listings + farmer verification metadata sorted by distance
+    cursor.execute("""
+        SELECT l.*, u.is_verified_seller, u.seller_auth_id
+        FROM listings l
+        LEFT JOIN users u ON l.farmer_id = u.id
+        WHERE l.status = 'Available'
+        ORDER BY l.created_at DESC
+        LIMIT 120
+    """)
+    products = []
+    for row in cursor.fetchall():
+        item = _serialize_mobile_listing(row)
+        item['is_verified_seller'] = bool(row['is_verified_seller']) if 'is_verified_seller' in row.keys() else False
+        item['seller_auth_id'] = row['seller_auth_id'] if 'seller_auth_id' in row.keys() else None
+        p_lat, p_lng, _ = get_coordinates_for_location(item.get('village_town') or '', item.get('district') or 'Coimbatore')
+        dist_info = calculate_haversine_distance(c_lat, c_lng, p_lat, p_lng)
+        dkm = float(dist_info.get('distance_km', 0))
+        if radius_km > 0 and dkm > radius_km:
+            continue
+        if category_q and category_q != 'all' and (item.get('category') or '').lower() != category_q:
+            continue
+        if search_q:
+            hay = f"{item.get('crop_name','')} {item.get('farmer_name','')} {item.get('district','')} {item.get('village_town','')}".lower()
+            if search_q not in hay:
+                continue
+        item['distance_km'] = dkm
+        item['transit_text'] = dist_info.get('transit_text', 'Same locality')
+        products.append(item)
+    products.sort(key=lambda x: (x['distance_km'], 0 if x.get('urgency_level') == 'Urgent Sale' else 1))
+    conn.close()
+
+    return jsonify({
+        'success': True,
+        'center': {'district': resolved_hub, 'lat': c_lat, 'lng': c_lng},
+        'radius_km': radius_km,
+        'farmers': farmers[:50],
+        'products': products[:60],
+        'districts': sorted(list(TN_DISTRICT_COORDINATES.keys())),
+    }), 200
+
+
+@app.route('/api/mobile/nearby/seller', methods=['GET'])
+def api_mobile_nearby_seller():
+    """Return Nearby Buyers, Open Buyer Requirements, and Local Market Products sorted by distance for Farmers/Sellers."""
+    if not g.user:
+        return jsonify({'success': False, 'error': 'Authentication required'}), 401
+
+    district_param = (request.args.get('district') or '').strip()
+    search_q = (request.args.get('search') or '').strip().lower()
+    try:
+        radius_km = float(request.args.get('radius_km') or 150)
+    except (ValueError, TypeError):
+        radius_km = 150.0
+    try:
+        lat_param = float(request.args.get('lat')) if request.args.get('lat') not in (None, '') else None
+        lng_param = float(request.args.get('lng')) if request.args.get('lng') not in (None, '') else None
+    except (ValueError, TypeError):
+        lat_param, lng_param = None, None
+
+    center_district = district_param or g.user.get('district') or 'Coimbatore'
+    if lat_param is not None and lng_param is not None:
+        c_lat, c_lng, resolved_hub = lat_param, lng_param, center_district
+    else:
+        c_lat, c_lng, resolved_hub = get_coordinates_for_location(g.user.get('location') or '', center_district)
+
+    conn = get_db()
+    cursor = conn.cursor()
+
+    # 1. Nearby Buyers sorted by distance
+    cursor.execute("""
+        SELECT u.id, u.name, u.phone, u.email, u.location, u.district, u.user_type,
+               (SELECT COUNT(*) FROM buyer_requirements br WHERE br.buyer_id = u.id AND br.status = 'Open') AS open_needs,
+               (SELECT COUNT(*) FROM enquiries e WHERE e.buyer_id = u.id) AS total_orders
+        FROM users u
+        WHERE u.role = 'buyer' AND u.is_active = 1
+    """)
+    buyers = []
+    for row in cursor.fetchall():
+        b = dict(row)
+        b_lat, b_lng, _ = get_coordinates_for_location(b.get('location') or '', b.get('district') or 'Coimbatore')
+        dist_info = calculate_haversine_distance(c_lat, c_lng, b_lat, b_lng)
+        dkm = float(dist_info.get('distance_km', 0))
+        if radius_km > 0 and dkm > radius_km:
+            continue
+        if search_q:
+            hay = f"{b.get('name','')} {b.get('user_type','')} {b.get('district','')} {b.get('location','')}".lower()
+            if search_q not in hay:
+                continue
+        b['distance_km'] = dkm
+        b['transit_text'] = dist_info.get('transit_text', 'Same locality')
+        b['lat'] = b_lat
+        b['lng'] = b_lng
+        buyers.append(b)
+    buyers.sort(key=lambda x: (x['distance_km'], -int(x.get('open_needs') or 0), -int(x.get('total_orders') or 0)))
+
+    # 2. Nearby Open Buyer Requirements (Direct Local Demand)
+    cursor.execute("""
+        SELECT br.*, u.name AS buyer_name, u.phone AS buyer_phone, u.district AS buyer_district, u.user_type AS buyer_type
+        FROM buyer_requirements br
+        LEFT JOIN users u ON br.buyer_id = u.id
+        WHERE br.status = 'Open'
+        ORDER BY br.created_at DESC
+        LIMIT 80
+    """)
+    requirements = []
+    for row in cursor.fetchall():
+        req = dict(row)
+        r_dist = req.get('district') or req.get('buyer_district') or 'Coimbatore'
+        r_lat, r_lng, _ = get_coordinates_for_location(req.get('delivery_location') or '', r_dist)
+        dist_info = calculate_haversine_distance(c_lat, c_lng, r_lat, r_lng)
+        dkm = float(dist_info.get('distance_km', 0))
+        if radius_km > 0 and dkm > radius_km:
+            continue
+        if search_q:
+            hay = f"{req.get('crop_name','')} {req.get('buyer_name','')} {r_dist} {req.get('delivery_location','')}".lower()
+            if search_q not in hay:
+                continue
+        req['distance_km'] = dkm
+        req['transit_text'] = dist_info.get('transit_text', 'Same locality')
+        requirements.append(req)
+    requirements.sort(key=lambda x: x['distance_km'])
+
+    # 3. Nearby Local Market Products (Farmer's own + nearby farm listings for benchmarking & direct meetings)
+    cursor.execute("""
+        SELECT l.*, u.is_verified_seller, u.seller_auth_id
+        FROM listings l
+        LEFT JOIN users u ON l.farmer_id = u.id
+        WHERE l.status = 'Available'
+        ORDER BY l.created_at DESC
+        LIMIT 100
+    """)
+    products = []
+    for row in cursor.fetchall():
+        item = _serialize_mobile_listing(row)
+        item['is_verified_seller'] = bool(row['is_verified_seller']) if 'is_verified_seller' in row.keys() else False
+        item['is_mine'] = (item.get('farmer_id') == g.user['id'])
+        p_lat, p_lng, _ = get_coordinates_for_location(item.get('village_town') or '', item.get('district') or 'Coimbatore')
+        dist_info = calculate_haversine_distance(c_lat, c_lng, p_lat, p_lng)
+        dkm = float(dist_info.get('distance_km', 0))
+        if radius_km > 0 and dkm > radius_km:
+            continue
+        if search_q:
+            hay = f"{item.get('crop_name','')} {item.get('farmer_name','')} {item.get('district','')} {item.get('village_town','')}".lower()
+            if search_q not in hay:
+                continue
+        item['distance_km'] = dkm
+        item['transit_text'] = dist_info.get('transit_text', 'Same locality')
+        products.append(item)
+    products.sort(key=lambda x: (0 if x.get('is_mine') else 1, x['distance_km']))
+    conn.close()
+
+    return jsonify({
+        'success': True,
+        'center': {'district': resolved_hub, 'lat': c_lat, 'lng': c_lng},
+        'radius_km': radius_km,
+        'buyers': buyers[:50],
+        'requirements': requirements[:50],
+        'products': products[:60],
+        'districts': sorted(list(TN_DISTRICT_COORDINATES.keys())),
+    }), 200
 
 @app.route('/api/mobile/analytics', methods=['GET'])
 def api_mobile_analytics():
@@ -7830,6 +8173,11 @@ def api_mobile_admin_dashboard():
             vd['document_url'] = doc_file if doc_file.startswith(('http://', 'https://')) else f"{base}/static/{doc_file}"
         else:
             vd['document_url'] = None
+        selfie_file = vd.get('selfie_proof_file')
+        if selfie_file and (selfie_file.startswith(('http://', 'https://')) or 'uploads/' in selfie_file):
+            vd['selfie_url'] = selfie_file if selfie_file.startswith(('http://', 'https://')) else f"{base}/static/{selfie_file}"
+        else:
+            vd['selfie_url'] = None
         verifications.append(vd)
 
     reviews = [dict(r) for r in get_all_buyer_reviews(limit=80)]

@@ -51,6 +51,12 @@ export default function ProfileScreen({ navigation }) {
         <View style={[styles.card, SHADOW]}>
           <Text style={styles.cardTitle}>🧰 {tr('Platform Tools & Pages', 'தளக் கருவிகள்')}</Text>
           {[
+            {
+              label: user?.role === 'farmer'
+                ? '📍 Nearby Buyers & Local Products'
+                : '📍 Nearby Farmers & Products',
+              screen: user?.role === 'farmer' ? 'NearbySeller' : 'NearbyBuyer',
+            },
             { label: '🤝 Direct Meeting (Every Product)', screen: 'MeetFarmers' },
             { label: '🔄 Reschedule Meetings (Buyer & Farmer)', screen: 'BuyerReschedule' },
             { label: '💬 Messages & Chat', screen: 'Chat' },

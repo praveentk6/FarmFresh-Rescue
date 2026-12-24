@@ -45,6 +45,8 @@ import SellerProfileScreen from '../screens/SellerProfileScreen';
 import FarmerOffersScreen from '../screens/FarmerOffersScreen';
 import RescueProductsManagerScreen from '../screens/RescueProductsManagerScreen';
 import MeetingDetailScreen from '../screens/MeetingDetailScreen';
+import NearbyBuyerScreen from '../screens/NearbyBuyerScreen';
+import NearbySellerScreen from '../screens/NearbySellerScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -196,6 +198,8 @@ export default function AppNavigator() {
             <Stack.Screen name="FarmerOffers" component={FarmerOffersScreen} options={{ title: 'Requirements & Offers' }} />
             <Stack.Screen name="RescueProductsManager" component={RescueProductsManagerScreen} options={{ title: 'My Rescue Products' }} />
             <Stack.Screen name="MeetingDetail" component={MeetingDetailScreen} options={{ title: 'Meeting & Direct Sale' }} />
+            <Stack.Screen name="NearbyBuyer" component={NearbyBuyerScreen} options={{ title: 'Nearby Farmers & Products' }} />
+            <Stack.Screen name="NearbySeller" component={NearbySellerScreen} options={{ title: 'Nearby Buyers & Products' }} />
           </>
         )}
       </Stack.Navigator>

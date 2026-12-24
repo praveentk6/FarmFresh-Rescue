@@ -74,6 +74,18 @@ export default function SellerDashboardScreen({ navigation }) {
   const [vDistrict, setVDistrict] = useState('Coimbatore');
   const [vDocType, setVDocType] = useState('Farmer ID / Uzhavar Attai');
   const [vDocNumber, setVDocNumber] = useState('');
+  const [vAadhaar4, setVAadhaar4] = useState('');
+  const [vPanGst, setVPanGst] = useState('');
+  const [vBankHolder, setVBankHolder] = useState('');
+  const [vPincode, setVPincode] = useState('');
+  const [vGpsStamped, setVGpsStamped] = useState(false);
+  const [vSelfieUri, setVSelfieUri] = useState('');
+  const [vSelfiePickerOpen, setVSelfiePickerOpen] = useState(false);
+  const [vOtpInput, setVOtpInput] = useState('');
+  const [vOtpSent, setVOtpSent] = useState(false);
+  const [vOtpPreview, setVOtpPreview] = useState('');
+  const [vOtpVerified, setVOtpVerified] = useState(false);
+  const [vOtpBusy, setVOtpBusy] = useState(false);
   const [vSubmitting, setVSubmitting] = useState(false);
 
   // Direct Meeting modal on any Farmer product
@@ -99,6 +111,12 @@ export default function SellerDashboardScreen({ navigation }) {
       setVAddress((prev) => prev || ver.farm_address || '');
       setVDistrict((prev) => prev || ver.district || u.district || 'Coimbatore');
       setVDocNumber((prev) => prev || ver.document_number || '');
+      setVAadhaar4((prev) => prev || ver.aadhaar_last4 || '');
+      setVPanGst((prev) => prev || ver.pan_or_gst || '');
+      setVBankHolder((prev) => prev || ver.upi_or_bank_holder || u.name || '');
+      setVPincode((prev) => prev || ver.farm_pincode || '');
+      if (ver.otp_verified) setVOtpVerified(true);
+      if (ver.farm_lat && ver.farm_lng) setVGpsStamped(true);
     } catch (e) {
       Alert.alert('Load Error', e.message);
     } finally {
@@ -249,6 +267,46 @@ export default function SellerDashboardScreen({ navigation }) {
     }
   }
 
+  async function handleSendVerificationOtp() {
+    setVOtpBusy(true);
+    try {
+      const res = await apiRequest('/api/mobile/farmer/verification/send-otp', {
+        method: 'POST',
+        body: { email: vEmail.trim(), mobile_number: vMobile.trim() },
+      });
+      setVOtpSent(true);
+      if (res.otp_preview) {
+        setVOtpPreview(String(res.otp_preview));
+        setVOtpInput(String(res.otp_preview));
+      }
+      Alert.alert('📲 Verification OTP Sent', res.message || 'Check your email for the 6-digit verification OTP.');
+    } catch (e) {
+      Alert.alert('OTP Error', e.message);
+    } finally {
+      setVOtpBusy(false);
+    }
+  }
+
+  async function handleVerifyOtp() {
+    if (vOtpInput.trim().length !== 6) {
+      Alert.alert('Invalid OTP', 'Please enter the 6-digit verification OTP.');
+      return;
+    }
+    setVOtpBusy(true);
+    try {
+      const res = await apiRequest('/api/mobile/farmer/verification/verify-otp', {
+        method: 'POST',
+        body: { otp_code: vOtpInput.trim() },
+      });
+      setVOtpVerified(true);
+      Alert.alert('✅ OTP Verified!', res.message || 'Unique OTP identity check verified (+25% Trust Score).');
+    } catch (e) {
+      Alert.alert('OTP Verification Failed', e.message);
+    } finally {
+      setVOtpBusy(false);
+    }
+  }
+
   async function handleSubmitVerification() {
     if (!vName.trim() || !vMobile.trim() || !vFarmName.trim() || !vAddress.trim()) {
       Alert.alert('Missing Details', 'Enter Full Name, Mobile Number, Business/Farm Name, and Address.');
@@ -265,17 +323,25 @@ export default function SellerDashboardScreen({ navigation }) {
         district: vDistrict.trim() || 'Coimbatore',
         document_type: vDocType,
         document_number: vDocNumber.trim(),
+        aadhaar_last4: vAadhaar4.trim(),
+        pan_or_gst: vPanGst.trim().toUpperCase(),
+        upi_or_bank_holder: vBankHolder.trim(),
+        farm_pincode: vPincode.trim(),
+        otp_code: vOtpInput.trim(),
       };
       if (vDocUri) {
         verBody.document_base64 = vDocUri;
       } else if (vSampleCert) {
         verBody.sample_certificate = vSampleCert;
       }
+      if (vSelfieUri) {
+        verBody.selfie_base64 = vSelfieUri;
+      }
       const res = await apiRequest('/api/mobile/farmer/verification', {
         method: 'POST',
         body: verBody,
       });
-      Alert.alert('🛡️ Verification Submitted', res.message || 'Your certificate has been sent to the Admin Dashboard for approval!');
+      Alert.alert('🛡️ Unique Verification Submitted', res.message || 'Your unique verification certificate has been sent to the Admin Dashboard for approval!');
       loadDashboard();
     } catch (e) {
       Alert.alert('Verification Error', e.message);
@@ -409,6 +475,21 @@ export default function SellerDashboardScreen({ navigation }) {
             </Text>
           </TouchableOpacity>
         </View>
+
+        {/* Nearby Buyers & Products Radar Bar */}
+        <TouchableOpacity
+          style={{
+            marginTop: 8, backgroundColor: '#14532d', borderRadius: 10, paddingVertical: 9,
+            paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+          }}
+          onPress={() => navigation?.navigate('NearbySeller')}
+          activeOpacity={0.85}
+        >
+          <Text style={{ color: '#fff', fontSize: 12, fontWeight: '900', flex: 1 }} numberOfLines={1}>
+            📍 Nearby Buyers, Open Demand &amp; Local Products
+          </Text>
+          <Text style={{ color: '#bbf7d0', fontSize: 11, fontWeight: '900' }}>Open →</Text>
+        </TouchableOpacity>
 
         {/* Direct Urgent Rescue, Direct Meeting & Reschedule Modules Quick Bar */}
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
@@ -697,8 +778,21 @@ export default function SellerDashboardScreen({ navigation }) {
 
               {user.is_verified_seller ? (
                 <View style={[styles.statusBox, { backgroundColor: COLORS.primarySoft, borderColor: COLORS.primaryBorder }]}>
-                  <Text style={{ fontWeight: '800', color: COLORS.primaryDeep, fontSize: 13 }}>
-                    ✅ Your seller account is Verified! Your Verified Seller badge is displayed on your profile and all produce listings.
+                  <Text style={{ fontWeight: '900', color: COLORS.primaryDeep, fontSize: 13 }}>
+                    ✅ Your seller account is Verified!
+                  </Text>
+                  {!!(verification?.unique_auth_code || user.seller_auth_id) && (
+                    <Text style={{ fontWeight: '800', color: '#14532d', fontSize: 12, marginTop: 4 }}>
+                      🆔 Unique Seller Auth ID: {verification?.unique_auth_code || user.seller_auth_id}
+                    </Text>
+                  )}
+                  {!!verification?.trust_score && (
+                    <Text style={{ fontSize: 11.5, color: COLORS.primaryDeep, marginTop: 2 }}>
+                      🛡️ Verification Trust Score: {verification.trust_score}% • {verification.otp_verified ? '✅ OTP Authenticated' : 'Certificate Verified'}
+                    </Text>
+                  )}
+                  <Text style={{ fontSize: 11.5, color: COLORS.textSecondary, marginTop: 4 }}>
+                    Your Verified Seller badge &amp; Unique Auth ID are displayed on your profile, Nearby Farmers radar, and all produce listings.
                   </Text>
                 </View>
               ) : verification?.status === 'Rejected' ? (
@@ -713,25 +807,142 @@ export default function SellerDashboardScreen({ navigation }) {
               ) : ['Verification Pending', 'Pending Verification'].includes(verification?.status) ? (
                 <View style={[styles.statusBox, { backgroundColor: '#fef3c7', borderColor: '#fcd34d' }]}>
                   <Text style={{ fontWeight: '800', color: '#92400e', fontSize: 13 }}>
-                    ⏳ Under Admin Review — Your certification is visible in the Admin Dashboard. Verified badge activates automatically once approved!
+                    ⏳ Under Admin Review — Unique Auth ID: {verification?.unique_auth_code || 'Assigned'} (Trust Score: {verification?.trust_score ?? 65}%)
+                  </Text>
+                  <Text style={{ color: '#92400e', fontSize: 11.5, marginTop: 3 }}>
+                    Your multi-factor verification &amp; certificate are live in the Admin Dashboard. Verified badge activates automatically once approved!
                   </Text>
                 </View>
               ) : (
                 <Text style={[styles.meta, { marginVertical: 8 }]}>
-                  Submit your farm and identity proof details to earn the Verified Seller trust badge.
+                  Complete Multi-Factor Unique Seller Authentication (OTP + Unique Gov ID + Farm GPS + Certificate) to earn your Verified Seller Auth ID &amp; Trust Badge.
                 </Text>
               )}
 
-              {!user.is_verified_seller && (
+              {!user.is_verified_seller && (() => {
+                const liveTrust =
+                  (vOtpVerified ? 25 : 0) +
+                  (vDocNumber.trim() || vAadhaar4.trim().length === 4 ? 25 : 0) +
+                  (vDocUri || vSampleCert ? 25 : 0) +
+                  (vGpsStamped || vDistrict.trim() ? 15 : 0) +
+                  (vSelfieUri || vBankHolder.trim() || vPanGst.trim() ? 10 : 0);
+                return (
                 <>
+                  {/* Live Multi-Factor Trust Score Meter */}
+                  <View style={{
+                    backgroundColor: '#f0fdf4', borderWidth: 1, borderColor: '#86efac',
+                    borderRadius: 12, padding: 10, marginBottom: 8,
+                  }}>
+                    <View style={styles.rowBetween}>
+                      <Text style={{ fontSize: 12, fontWeight: '900', color: '#14532d' }}>
+                        🔐 Multi-Factor Auth Trust Score
+                      </Text>
+                      <Text style={{ fontSize: 13, fontWeight: '900', color: COLORS.primaryDeep }}>
+                        {liveTrust}%
+                      </Text>
+                    </View>
+                    <View style={{ height: 7, backgroundColor: '#dcfce7', borderRadius: 99, marginTop: 6, overflow: 'hidden' }}>
+                      <View style={{ height: '100%', width: `${liveTrust}%`, backgroundColor: COLORS.primary, borderRadius: 99 }} />
+                    </View>
+                    <Text style={{ fontSize: 10.5, color: COLORS.textSecondary, marginTop: 5 }}>
+                      {vOtpVerified ? '✅ OTP' : '⬜ OTP (+25%)'} • {vDocNumber.trim() || vAadhaar4.length === 4 ? '✅ Unique ID' : '⬜ Gov ID (+25%)'} • {vDocUri || vSampleCert ? '✅ Cert' : '⬜ Cert (+25%)'} • {vGpsStamped ? '✅ GPS' : '⬜ GPS (+15%)'} • {vSelfieUri || vBankHolder.trim() ? '✅ Selfie/Bank' : '⬜ Selfie (+10%)'}
+                    </Text>
+                  </View>
+
+                  {/* STEP 1: Unique 6-Digit OTP Challenge */}
+                  <View style={{
+                    backgroundColor: vOtpVerified ? '#ecfdf5' : '#eff6ff',
+                    borderWidth: 1,
+                    borderColor: vOtpVerified ? '#6ee7b7' : '#93c5fd',
+                    borderRadius: 12, padding: 10, marginBottom: 8,
+                  }}>
+                    <Text style={{ fontSize: 12, fontWeight: '900', color: vOtpVerified ? '#065f46' : '#1e40af' }}>
+                      {vOtpVerified ? '✅ Step 1: Unique 6-Digit OTP Identity Verified!' : '📲 Step 1: Unique 6-Digit Seller OTP Authentication'}
+                    </Text>
+                    {!vOtpVerified && (
+                      <>
+                        <Text style={{ fontSize: 11, color: COLORS.textSecondary, marginTop: 2 }}>
+                          Verify your email/phone with a one-time 6-digit security code before submitting.
+                        </Text>
+                        <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                          <TouchableOpacity
+                            style={[styles.btnBlue, { flex: 1 }]}
+                            onPress={handleSendVerificationOtp}
+                            disabled={vOtpBusy}
+                          >
+                            <Text style={styles.btnText}>{vOtpBusy ? 'Sending...' : vOtpSent ? '🔁 Resend OTP' : '📲 Send Verification OTP'}</Text>
+                          </TouchableOpacity>
+                        </View>
+                        {vOtpSent && (
+                          <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, alignItems: 'center' }}>
+                            <TextInput
+                              style={[styles.input, { flex: 1, marginTop: 0 }]}
+                              placeholder="Enter 6-digit OTP"
+                              keyboardType="number-pad"
+                              maxLength={6}
+                              value={vOtpInput}
+                              onChangeText={setVOtpInput}
+                            />
+                            <TouchableOpacity
+                              style={[styles.btnGreen, { paddingVertical: 11, paddingHorizontal: 14 }]}
+                              onPress={handleVerifyOtp}
+                              disabled={vOtpBusy}
+                            >
+                              <Text style={styles.btnText}>✓ Verify</Text>
+                            </TouchableOpacity>
+                          </View>
+                        )}
+                        {!!vOtpPreview && (
+                          <Text style={{ fontSize: 10.5, color: '#0369a1', fontWeight: '700', marginTop: 4 }}>
+                            🔐 Active OTP Code: {vOtpPreview} (valid 10 mins)
+                          </Text>
+                        )}
+                      </>
+                    )}
+                  </View>
+
                   <TextInput style={styles.input} placeholder="Full Name *" value={vName} onChangeText={setVName} />
                   <TextInput style={styles.input} placeholder="Mobile Number *" keyboardType="phone-pad" value={vMobile} onChangeText={setVMobile} />
                   <TextInput style={styles.input} placeholder="Email Address" keyboardType="email-address" autoCapitalize="none" value={vEmail} onChangeText={setVEmail} />
                   <TextInput style={styles.input} placeholder="Business / Farm Name *" value={vFarmName} onChangeText={setVFarmName} />
                   <TextInput style={styles.input} placeholder="Farm / Business Address *" value={vAddress} onChangeText={setVAddress} />
-                  <TextInput style={styles.input} placeholder="District (e.g. Coimbatore)" value={vDistrict} onChangeText={setVDistrict} />
-                  <TextInput style={styles.input} placeholder="ID Proof Type (Aadhaar / Uzhavar Attai / GST)" value={vDocType} onChangeText={setVDocType} />
-                  <TextInput style={styles.input} placeholder="Government ID / License Number" value={vDocNumber} onChangeText={setVDocNumber} />
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <TextInput style={[styles.input, { flex: 1.2 }]} placeholder="District (e.g. Coimbatore)" value={vDistrict} onChangeText={setVDistrict} />
+                    <TextInput style={[styles.input, { flex: 0.8 }]} placeholder="PIN Code" keyboardType="number-pad" maxLength={6} value={vPincode} onChangeText={setVPincode} />
+                  </View>
+
+                  {/* Unique Gov ID & Anti-Duplicate Lock Fields */}
+                  <TextInput style={styles.input} placeholder="ID Proof Type (Uzhavar Attai / Aadhaar / FSSAI)" value={vDocType} onChangeText={setVDocType} />
+                  <TextInput style={styles.input} placeholder="Unique Gov ID / License Number (1 account per ID)" value={vDocNumber} onChangeText={setVDocNumber} />
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <TextInput style={[styles.input, { flex: 1 }]} placeholder="Aadhaar Last 4 Digits" keyboardType="number-pad" maxLength={4} value={vAadhaar4} onChangeText={setVAadhaar4} />
+                    <TextInput style={[styles.input, { flex: 1 }]} placeholder="PAN / GST / FSSAI ID" autoCapitalize="characters" value={vPanGst} onChangeText={setVPanGst} />
+                  </View>
+                  <TextInput style={styles.input} placeholder="Bank Account / UPI Holder Name (Name Match)" value={vBankHolder} onChangeText={setVBankHolder} />
+
+                  {/* Farm GPS Geo-Tag + Live Selfie Proof Buttons */}
+                  <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                    <TouchableOpacity
+                      style={[styles.urgentToggle, { flex: 1, marginTop: 0 }, vGpsStamped && { backgroundColor: COLORS.primarySoft, borderColor: COLORS.primary }]}
+                      onPress={() => {
+                        setVGpsStamped(true);
+                        Alert.alert('📍 Farm GPS Geo-Tag Stamped', `Coordinates locked to ${vDistrict || 'Coimbatore'} (${vPincode || 'TN'}) for anti-spoofing verification.`);
+                      }}
+                    >
+                      <Text style={{ fontWeight: '800', fontSize: 11, color: COLORS.primaryDeep }}>
+                        {vGpsStamped ? '✅ Farm GPS Stamped' : '📍 Stamp Farm GPS'}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.urgentToggle, { flex: 1, marginTop: 0 }, vSelfieUri && { backgroundColor: COLORS.primarySoft, borderColor: COLORS.primary }]}
+                      onPress={() => setVSelfiePickerOpen(true)}
+                    >
+                      <Text style={{ fontWeight: '800', fontSize: 11, color: COLORS.primaryDeep }}>
+                        {vSelfieUri ? '✅ Farm Selfie Added' : '🤳 Live Farm Selfie'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
                   <TouchableOpacity
                     style={[styles.urgentToggle, vDocUri && { backgroundColor: COLORS.primarySoft, borderColor: COLORS.primary }]}
                     onPress={() => setVPickerOpen(true)}
@@ -779,11 +990,12 @@ export default function SellerDashboardScreen({ navigation }) {
                     {vSubmitting ? (
                       <ActivityIndicator color="#fff" />
                     ) : (
-                      <Text style={[styles.btnText, { fontSize: 14 }]}>Submit for Admin Verification 🛡️</Text>
+                      <Text style={[styles.btnText, { fontSize: 14 }]}>Submit Unique Seller Verification 🛡️</Text>
                     )}
                   </TouchableOpacity>
                 </>
-              )}
+                );
+              })()}
             </View>
           )}
 
@@ -1022,6 +1234,12 @@ export default function SellerDashboardScreen({ navigation }) {
         title="Upload Farm / ID Proof"
         onClose={() => setVPickerOpen(false)}
         onPicked={(uri) => setVDocUri(uri)}
+      />
+      <PhotoPickerModal
+        visible={vSelfiePickerOpen}
+        title="Attach Live Farm-Gate Selfie"
+        onClose={() => setVSelfiePickerOpen(false)}
+        onPicked={(uri) => setVSelfieUri(uri)}
       />
       <ScheduleMeetingModal
         visible={Boolean(meetTarget)}

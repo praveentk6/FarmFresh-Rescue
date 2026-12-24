@@ -118,6 +118,32 @@ export default function HomeScreen({ navigation }) {
           </View>
         </View>
 
+        {/* Dedicated Nearby Location Radar Banner (Role-Smart for Buyer & Farmer) */}
+        <View style={{ paddingHorizontal: 16, marginBottom: 10 }}>
+          <TouchableOpacity
+            style={[SHADOW, {
+              backgroundColor: user?.role === 'farmer' ? '#14532d' : '#0369a1',
+              borderRadius: 14, padding: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+            }]}
+            onPress={() => navigation.navigate(user?.role === 'farmer' ? 'NearbySeller' : 'NearbyBuyer')}
+            activeOpacity={0.88}
+          >
+            <View style={{ flex: 1, marginRight: 8 }}>
+              <Text style={{ fontSize: 13.5, fontWeight: '900', color: '#fff' }}>
+                📍 {user?.role === 'farmer' ? 'Nearby Buyers & Local Products' : 'Nearby Farmers & Products'}
+              </Text>
+              <Text style={{ fontSize: 11, color: '#e0f2fe', marginTop: 2, fontWeight: '600' }}>
+                {user?.role === 'farmer'
+                  ? 'Find closest buyers, open demand & local market lots by km'
+                  : 'Discover verified nearby farms & fresh produce sorted by km'}
+              </Text>
+            </View>
+            <View style={{ backgroundColor: 'rgba(255,255,255,0.2)', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 }}>
+              <Text style={{ color: '#fff', fontSize: 11, fontWeight: '900' }}>Explore →</Text>
+            </View>
+          </TouchableOpacity>
+        </View>
+
         {/* Dedicated Direct Meeting & Reschedule Modules Strip (Buyer & Farmer) */}
         <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 16, marginBottom: 14 }}>
           <TouchableOpacity
