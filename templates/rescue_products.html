@@ -120,6 +120,8 @@
   <!-- Search & Multi-Parameter Filter Card -->
   <div style="background: #ffffff; border-radius: 14px; padding: 1.5rem; border: 1px solid #e5e7eb; box-shadow: 0 4px 15px rgba(0,0,0,0.03); margin-bottom: 2rem;">
     <form action="{{ url_for('browse_rescue_products') }}" method="GET" id="rescueFilterForm">
+      <input type="hidden" name="lat" id="rescueLatInput" value="{{ lat_str or '' }}">
+      <input type="hidden" name="lng" id="rescueLngInput" value="{{ lng_str or '' }}">
       <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
         
         <!-- Keyword -->
@@ -152,6 +154,19 @@
             {% for d in districts %}
               <option value="{{ d }}" {% if filters.get('district') == d %}selected{% endif %}>{{ d }}</option>
             {% endfor %}
+          </select>
+        </div>
+
+        <!-- Nearby Radius -->
+        <div>
+          <label style="display: block; font-size: 0.82rem; font-weight: 700; color: #4b5563; margin-bottom: 0.35rem;">📍 Nearby Radius</label>
+          <select name="radius_km" class="filter-select" style="width: 100%; border: 1px solid #d1d5db; border-radius: 8px; padding: 0.6rem 0.8rem; font-size: 0.9rem;">
+            <option value="" {% if not radius_km_str %}selected{% endif %}>Exact District / All TN</option>
+            <option value="25" {% if radius_km_str == '25' %}selected{% endif %}>Within 25 km</option>
+            <option value="50" {% if radius_km_str == '50' %}selected{% endif %}>Within 50 km</option>
+            <option value="100" {% if radius_km_str == '100' %}selected{% endif %}>Within 100 km</option>
+            <option value="150" {% if radius_km_str == '150' %}selected{% endif %}>Within 150 km</option>
+            <option value="200" {% if radius_km_str == '200' %}selected{% endif %}>Within 200 km</option>
           </select>
         </div>
 
@@ -198,7 +213,10 @@
             Only Show Available Produce
           </label>
         </div>
-        <div style="display: flex; gap: 0.5rem;">
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+          <button type="button" id="rescueGpsBtn" onclick="detectRescueGPS()" class="btn" style="padding: 0.5rem 0.9rem; font-size: 0.85rem; font-weight: 700; background: #eff6ff; color: #0369a1; border: 1px solid #93c5fd;">
+            📡 {% if has_gps %}{{ nearby_center_name }}{% else %}Use Live GPS{% endif %}
+          </button>
           <a href="{{ url_for('browse_rescue_products') }}" class="btn btn-secondary" style="padding: 0.5rem 1rem; font-size: 0.9rem;">Reset Filters</a>
           <button type="submit" class="btn btn-primary" style="padding: 0.5rem 1.35rem; font-size: 0.9rem; font-weight: 700;">Apply Filters</button>
         </div>
@@ -289,9 +307,9 @@
               <!-- Location & Distance -->
               <div style="font-size: 0.82rem; color: #6b7280; margin-bottom: 0.65rem; display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap;">
                 <span>📍 {{ item.farm_location }}, {{ item.district }}</span>
-                {% if item.distance_km %}
-                  <span style="background: #e0f2fe; color: #0284c7; padding: 0.12rem 0.4rem; border-radius: 10px; font-size: 0.72rem; font-weight: 700;">
-                    🚗 {{ item.distance_km }} km
+                {% if item.distance_km is defined %}
+                  <span style="background: #e0f2fe; color: #0284c7; padding: 0.12rem 0.45rem; border-radius: 10px; font-size: 0.72rem; font-weight: 700;">
+                    🚗 {% if item.distance_km == 0 %}Same Hub{% else %}{{ item.distance_km }} km{% endif %}
                   </span>
                 {% endif %}
               </div>
@@ -436,6 +454,33 @@ function openContactModal(farmerName, phone, waPhone, productName, farmerId) {
 
 function closeContactModal() {
   document.getElementById('contactFarmerModal').style.display = 'none';
+}
+
+function detectRescueGPS() {
+  const btn = document.getElementById('rescueGpsBtn');
+  if (!navigator.geolocation) {
+    alert('Geolocation is not supported in this browser. Please select a Tamil Nadu district.');
+    return;
+  }
+  btn.textContent = '📡 Detecting GPS...';
+  btn.disabled = true;
+  navigator.geolocation.getCurrentPosition(
+    function(pos) {
+      document.getElementById('rescueLatInput').value = pos.coords.latitude.toFixed(6);
+      document.getElementById('rescueLngInput').value = pos.coords.longitude.toFixed(6);
+      const sortSel = document.querySelector('#rescueFilterForm select[name="sort"]');
+      if (sortSel) sortSel.value = 'nearest';
+      const radSel = document.querySelector('#rescueFilterForm select[name="radius_km"]');
+      if (radSel && !radSel.value) radSel.value = '150';
+      document.getElementById('rescueFilterForm').submit();
+    },
+    function(err) {
+      btn.disabled = false;
+      btn.textContent = '📡 Use Live GPS';
+      alert('Unable to access GPS (' + (err.message || 'permission denied') + '). Please choose a district.');
+    },
+    { enableHighAccuracy: true, timeout: 10000 }
+  );
 }
 </script>
 {% endblock %}

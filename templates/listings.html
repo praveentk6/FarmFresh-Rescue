@@ -23,6 +23,8 @@
   <!-- Search & Filter Card -->
   <div class="filter-card">
     <form action="{{ url_for('browse_listings') }}" method="GET" id="searchFilterForm">
+      <input type="hidden" name="lat" id="listingsLatInput" value="{{ lat_str or '' }}">
+      <input type="hidden" name="lng" id="listingsLngInput" value="{{ lng_str or '' }}">
       <div class="filter-grid">
         <!-- Search Keyword -->
         <div class="filter-group">
@@ -113,6 +115,12 @@
       <div class="quick-filter-pills">
         <span style="font-size: 0.825rem; font-weight: 700; color: #475569; align-self: center;">Quick Focus:</span>
         
+        <button type="button" id="listingsGpsBtn" onclick="detectListingsGPS()" class="pill-btn {% if has_gps %}active{% endif %}" style="background: #eff6ff; color: #0369a1; border-color: #93c5fd;">
+          📡 {% if has_gps %}{{ nearby_center_name }}{% else %}Use My Live GPS{% endif %}
+        </button>
+        <a href="{{ url_for('nearby_products_web') }}" class="pill-btn" style="background: #f0fdf4; color: #15803d; border-color: #86efac;">
+          📍 Nearby Hub
+        </a>
         <a href="{{ url_for('browse_listings', urgency='urgent_only') }}" class="pill-btn urgent {% if urgency == 'urgent_only' %}active{% endif %}">
           ⚡ 3+ Days Unsold (Needs Attention)
         </a>
@@ -279,4 +287,33 @@
   {% endif %}
 
 </div>
+
+<script>
+function detectListingsGPS() {
+  const btn = document.getElementById('listingsGpsBtn');
+  if (!navigator.geolocation) {
+    alert('Geolocation is not supported in this browser. Please select your Tamil Nadu district.');
+    return;
+  }
+  btn.textContent = '📡 Detecting GPS...';
+  btn.disabled = true;
+  navigator.geolocation.getCurrentPosition(
+    function(pos) {
+      document.getElementById('listingsLatInput').value = pos.coords.latitude.toFixed(6);
+      document.getElementById('listingsLngInput').value = pos.coords.longitude.toFixed(6);
+      const sortSel = document.querySelector('#searchFilterForm select[name="sort"]');
+      if (sortSel) sortSel.value = 'nearest';
+      const radSel = document.querySelector('#searchFilterForm select[name="radius_km"]');
+      if (radSel && !radSel.value) radSel.value = '150';
+      document.getElementById('searchFilterForm').submit();
+    },
+    function(err) {
+      btn.disabled = false;
+      btn.textContent = '📡 Use My Live GPS';
+      alert('Unable to access GPS (' + (err.message || 'permission denied') + '). Please pick a Tamil Nadu district.');
+    },
+    { enableHighAccuracy: true, timeout: 10000 }
+  );
+}
+</script>
 {% endblock %}

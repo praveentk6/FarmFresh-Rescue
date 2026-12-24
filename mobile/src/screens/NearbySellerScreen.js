@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiRequest, resolveImageUrl } from '../config/api';
 import { useAuth } from '../context/AuthContext';
 import ScheduleMeetingModal from '../components/ScheduleMeetingModal';
+import DistrictGpsPickerModal, { ALL_TN_DISTRICTS, useLiveGps } from '../components/DistrictGpsPickerModal';
 import { COLORS, SHADOW } from '../theme/theme';
 
 const RADIUS_OPTIONS = [
@@ -28,6 +29,8 @@ const PROD_CATEGORIES = ['All', 'Vegetables', 'Fruits', 'Grains & Pulses', 'Othe
 export default function NearbySellerScreen({ navigation }) {
   const { user } = useAuth();
   const [district, setDistrict] = useState(user?.district || 'Coimbatore');
+  const [gpsCoords, setGpsCoords] = useState(null);
+  const [showDistModal, setShowDistModal] = useState(false);
   const [radius, setRadius] = useState(150);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
@@ -38,10 +41,20 @@ export default function NearbySellerScreen({ navigation }) {
   const [refreshing, setRefreshing] = useState(false);
   const [meetItem, setMeetItem] = useState(null);
 
+  const { detecting: detectingGps, requestGps, GpsProbeElement } = useLiveGps({
+    onCoords: (coords) => setGpsCoords(coords),
+    onFallback: () => setShowDistModal(true),
+  });
+
   const loadNearby = useCallback(async () => {
     try {
       const params = new URLSearchParams();
-      params.append('district', district);
+      if (gpsCoords && typeof gpsCoords.lat === 'number' && typeof gpsCoords.lng === 'number') {
+        params.append('lat', String(gpsCoords.lat));
+        params.append('lng', String(gpsCoords.lng));
+      } else {
+        params.append('district', district);
+      }
       params.append('radius_km', String(radius));
       if (search.trim()) params.append('search', search.trim());
       if (category !== 'All') params.append('category', category);
@@ -54,11 +67,11 @@ export default function NearbySellerScreen({ navigation }) {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [district, radius, search, category, onlyMine]);
+  }, [district, gpsCoords, radius, search, category, onlyMine]);
 
   useEffect(() => {
     loadNearby();
-  }, [district, radius, category, onlyMine]);
+  }, [district, gpsCoords, radius, category, onlyMine]);
 
   const buyers = data?.buyers || [];
   const requirements = data?.requirements || [];
@@ -85,11 +98,15 @@ export default function NearbySellerScreen({ navigation }) {
             </Text>
           </View>
           <View style={{ flexDirection: 'row', gap: 6 }}>
-            {!!user?.district && user.district !== district && (
-              <TouchableOpacity style={styles.mapPill} onPress={() => setDistrict(user.district)}>
-                <Text style={styles.mapPillText}>📍 My Farm</Text>
-              </TouchableOpacity>
-            )}
+            <TouchableOpacity
+              style={[styles.mapPill, gpsCoords && { backgroundColor: '#0284c7', borderColor: '#0284c7' }]}
+              onPress={requestGps}
+              disabled={detectingGps}
+            >
+              <Text style={[styles.mapPillText, gpsCoords && { color: '#fff' }]}>
+                {detectingGps ? '📡 ...' : (gpsCoords ? '📡 GPS ✓' : '📡 Live GPS')}
+              </Text>
+            </TouchableOpacity>
             <TouchableOpacity style={styles.mapPill} onPress={() => navigation.navigate('LiveMap')}>
               <Text style={styles.mapPillText}>🗺️ Map</Text>
             </TouchableOpacity>
@@ -110,15 +127,29 @@ export default function NearbySellerScreen({ navigation }) {
           </TouchableOpacity>
         </View>
 
-        {/* District Selector */}
+        {/* District Selector (All 38 TN Districts + Quick Chips) */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }} contentContainerStyle={{ gap: 6 }}>
+          <TouchableOpacity
+            style={[styles.chip, { backgroundColor: '#0f172a', borderColor: '#0f172a' }]}
+            onPress={() => setShowDistModal(true)}
+          >
+            <Text style={[styles.chipText, { color: '#fff' }]}>🗺️ All 38 Districts ▾</Text>
+          </TouchableOpacity>
+          {gpsCoords && (
+            <TouchableOpacity
+              style={[styles.chip, { backgroundColor: '#fee2e2', borderColor: '#fca5a5' }]}
+              onPress={() => setGpsCoords(null)}
+            >
+              <Text style={[styles.chipText, { color: '#b91c1c' }]}>✕ Clear GPS</Text>
+            </TouchableOpacity>
+          )}
           {QUICK_DISTRICTS.map((d) => (
             <TouchableOpacity
               key={d}
-              style={[styles.chip, district === d && styles.chipActive]}
-              onPress={() => setDistrict(d)}
+              style={[styles.chip, !gpsCoords && district === d && styles.chipActive]}
+              onPress={() => { setGpsCoords(null); setDistrict(d); }}
             >
-              <Text style={[styles.chipText, district === d && { color: '#fff' }]}>📍 {d}</Text>
+              <Text style={[styles.chipText, !gpsCoords && district === d && { color: '#fff' }]}>📍 {d}</Text>
             </TouchableOpacity>
           ))}
         </ScrollView>
@@ -362,6 +393,20 @@ export default function NearbySellerScreen({ navigation }) {
         onClose={() => setMeetItem(null)}
         navigation={navigation}
       />
+
+      <DistrictGpsPickerModal
+        visible={showDistModal}
+        districts={data?.districts || ALL_TN_DISTRICTS}
+        selectedDistrict={district}
+        userDistrict={user?.district}
+        gpsActive={Boolean(gpsCoords)}
+        detectingGps={detectingGps}
+        onSelectDistrict={(d) => { setGpsCoords(null); setDistrict(d); }}
+        onRequestGps={requestGps}
+        onClearGps={() => setGpsCoords(null)}
+        onClose={() => setShowDistModal(false)}
+      />
+      {GpsProbeElement}
     </SafeAreaView>
   );
 }

@@ -3328,11 +3328,24 @@ def get_shared_rescue_products(filters=None, sort_by='recent'):
 
         if filters.get('district') and filters['district'] != 'All':
             dist_val = str(filters['district']).strip()
-            if dist_val.lower() in ('trichy', 'tiruchirappalli'):
-                query += " AND (LOWER(rp.district) LIKE '%trichy%' OR LOWER(rp.district) LIKE '%tiruchirappalli%' OR LOWER(rp.farm_location) LIKE '%trichy%' OR LOWER(rp.farm_location) LIKE '%tiruchirappalli%')"
-            else:
-                query += " AND (LOWER(rp.district) LIKE ? OR LOWER(rp.farm_location) LIKE ?)"
-                params.extend([f"%{dist_val.lower()}%", f"%{dist_val.lower()}%"])
+            d_low = dist_val.lower()
+            alias_pats = {f"%{d_low}%"}
+            if d_low in ('trichy', 'tiruchirappalli'):
+                alias_pats.update({'%trichy%', '%tiruchirappalli%'})
+            elif d_low in ('tiruppur', 'tirupur'):
+                alias_pats.update({'%tiruppur%', '%tirupur%'})
+            elif d_low in ('viluppuram', 'villupuram'):
+                alias_pats.update({'%viluppuram%', '%villupuram%'})
+            elif d_low in ('nilgiris', 'the nilgiris', 'ooty'):
+                alias_pats.update({'%nilgiris%', '%ooty%'})
+            elif d_low in ('thoothukudi', 'tuticorin'):
+                alias_pats.update({'%thoothukudi%', '%tuticorin%'})
+            elif d_low in ('kanyakumari', 'nagercoil'):
+                alias_pats.update({'%kanyakumari%', '%nagercoil%'})
+            or_clauses = " OR ".join(["LOWER(rp.district) LIKE ? OR LOWER(rp.farm_location) LIKE ?" for _ in alias_pats])
+            query += f" AND ({or_clauses})"
+            for pat in alias_pats:
+                params.extend([pat, pat])
 
         if filters.get('quality_grade') and filters['quality_grade'] != 'All':
             query += " AND rp.quality_grade = ?"

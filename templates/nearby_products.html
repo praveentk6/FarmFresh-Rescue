@@ -1,0 +1,528 @@
+{% extends "base.html" %}
+
+{% block title %}Nearby Location Products - FarmFresh Rescue{% endblock %}
+{% block meta_desc %}Discover fresh nearby farm produce, verified local farmers, and nearby commercial buyers across all 38 Tamil Nadu districts with live GPS distance and radius filtering.{% endblock %}
+
+{% block content %}
+<style>
+.nearby-hero {
+  background: linear-gradient(135deg, #14532d 0%, #15803d 55%, #0f766e 100%);
+  color: #ffffff;
+  border-radius: 18px;
+  padding: 2rem;
+  margin-bottom: 1.5rem;
+  box-shadow: 0 12px 30px rgba(20, 83, 45, 0.18);
+}
+.nearby-filter-card {
+  background: #ffffff;
+  border-radius: 16px;
+  border: 1px solid #e2e8f0;
+  padding: 1.35rem;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+  margin-bottom: 1.75rem;
+}
+.nearby-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1.2rem;
+}
+@media (max-width: 1200px) { .nearby-grid { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 860px)  { .nearby-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 540px)  { .nearby-grid { grid-template-columns: 1fr; } }
+
+.nearby-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.04);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.nearby-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 24px rgba(15, 23, 42, 0.09);
+  border-color: #86efac;
+}
+.nearby-card.is-mine {
+  border: 2px solid #16a34a;
+  background: #f0fdf4;
+}
+.nearby-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.42rem 0.9rem;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-decoration: none;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.nearby-pill:hover {
+  background: #f0fdf4;
+  border-color: #86efac;
+  color: #15803d;
+}
+.nearby-pill.active {
+  background: #15803d;
+  border-color: #15803d;
+  color: #ffffff;
+}
+.nearby-pill.gps-btn {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #0369a1;
+}
+.nearby-pill.gps-btn.active {
+  background: #0284c7;
+  border-color: #0284c7;
+  color: #ffffff;
+}
+.partner-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1rem;
+}
+@media (max-width: 960px) { .partner-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 600px) { .partner-grid { grid-template-columns: 1fr; } }
+</style>
+
+<div class="container" style="padding-top: 1.75rem; padding-bottom: 4.5rem;">
+
+  <!-- Hero Banner -->
+  <div class="nearby-hero">
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+      <div style="max-width: 720px;">
+        <span style="display: inline-block; background: rgba(255,255,255,0.18); padding: 0.28rem 0.8rem; border-radius: 999px; font-size: 0.8rem; font-weight: 800; letter-spacing: 0.4px; margin-bottom: 0.65rem;">
+          {% if user_role == 'farmer' %}
+            🌾 FARMER NEARBY HUB • LOCAL PRODUCE, BUYERS &amp; DEMAND
+          {% else %}
+            📍 BUYER NEARBY HUB • REAL-TIME GPS &amp; DISTRICT DISTANCE
+          {% endif %}
+        </span>
+        <h1 style="font-size: 2.1rem; font-weight: 800; margin: 0 0 0.45rem 0; color: #ffffff;">
+          {% if user_role == 'farmer' %}
+            Nearby Location Products &amp; Local Buyers
+          {% else %}
+            Nearby Location Products &amp; Verified Farmers
+          {% endif %}
+        </h1>
+        <p style="margin: 0; font-size: 0.98rem; opacity: 0.94; line-height: 1.5;">
+          Showing active harvests &amp; rescue produce around
+          <strong style="background: rgba(255,255,255,0.2); padding: 0.1rem 0.5rem; border-radius: 6px;">{{ center_label }}</strong>
+          {% if radius_km > 0 %}
+            within <strong>{{ radius_km|int }} km</strong>
+          {% else %}
+            across <strong>All Tamil Nadu</strong>
+          {% endif %}
+          — sorted by real road distance &amp; tempo transit time.
+        </p>
+      </div>
+      <div style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
+        <button type="button" id="heroGpsBtn" onclick="detectNearbyGPS()" class="btn" style="background: #ffffff; color: #14532d; font-weight: 800; padding: 0.7rem 1.2rem; border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.12);">
+          📡 Use My Live GPS
+        </button>
+        {% if has_gps %}
+          <a href="{{ url_for('nearby_products_web', district=active_district, radius_km=radius_km_str) }}" class="btn" style="background: rgba(255,255,255,0.18); color: #ffffff; border: 1px solid rgba(255,255,255,0.45); font-weight: 700; padding: 0.7rem 1rem; border-radius: 10px;">
+            ✕ Clear GPS
+          </a>
+        {% endif %}
+        <a href="{{ url_for('browse_listings') }}" class="btn" style="background: rgba(255,255,255,0.14); color: #ffffff; border: 1px solid rgba(255,255,255,0.35); font-weight: 700; padding: 0.7rem 1rem; border-radius: 10px;">
+          🥕 All Marketplace
+        </a>
+      </div>
+    </div>
+    <div id="gpsStatusMsg" style="margin-top: 0.75rem; font-size: 0.85rem; font-weight: 700; display: none;"></div>
+  </div>
+
+  <!-- Filter Card -->
+  <div class="nearby-filter-card">
+    <form action="{{ url_for('nearby_products_web') }}" method="GET" id="nearbyFilterForm">
+      <input type="hidden" name="lat" id="nearbyLatInput" value="{{ lat_str }}">
+      <input type="hidden" name="lng" id="nearbyLngInput" value="{{ lng_str }}">
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 0.9rem; margin-bottom: 1rem;">
+        <div>
+          <label class="filter-label">Search Crop, Farmer or Town</label>
+          <input type="text" name="q" value="{{ search_q }}" class="filter-input" placeholder="Tomato, Banana, Pollachi...">
+        </div>
+
+        <div>
+          <label class="filter-label">📍 District (All 38 TN)</label>
+          <select name="district" id="nearbyDistrictSelect" class="filter-select" onchange="clearGpsAndSubmit()">
+            {% for d in districts %}
+              <option value="{{ d }}" {% if active_district == d %}selected{% endif %}>{{ d }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div>
+          <label class="filter-label">Radius Distance</label>
+          <select name="radius_km" class="filter-select" onchange="document.getElementById('nearbyFilterForm').submit()">
+            <option value="25" {% if radius_km_str == '25' %}selected{% endif %}>Within 25 km</option>
+            <option value="50" {% if radius_km_str == '50' %}selected{% endif %}>Within 50 km</option>
+            <option value="100" {% if radius_km_str == '100' %}selected{% endif %}>Within 100 km</option>
+            <option value="150" {% if radius_km_str == '150' %}selected{% endif %}>Within 150 km</option>
+            <option value="200" {% if radius_km_str == '200' %}selected{% endif %}>Within 200 km</option>
+            <option value="0" {% if radius_km_str == '0' or radius_km == 0 %}selected{% endif %}>All Tamil Nadu</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="filter-label">Category</label>
+          <select name="category" class="filter-select" onchange="document.getElementById('nearbyFilterForm').submit()">
+            <option value="All" {% if category == 'All' %}selected{% endif %}>All Categories</option>
+            <option value="Vegetables" {% if category in ('Vegetables', 'Fresh Vegetables') %}selected{% endif %}>🥦 Vegetables</option>
+            <option value="Fruits" {% if category in ('Fruits', 'Fresh Fruits') %}selected{% endif %}>🍌 Fruits</option>
+            <option value="Grains & Pulses" {% if category in ('Grains & Pulses', 'Grains') %}selected{% endif %}>🌾 Grains &amp; Pulses</option>
+            <option value="Other" {% if category == 'Other' %}selected{% endif %}>🌿 Other Farm Products</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="filter-label">Sort By</label>
+          <select name="sort" class="filter-select" onchange="document.getElementById('nearbyFilterForm').submit()">
+            <option value="nearest" {% if sort_by == 'nearest' %}selected{% endif %}>📍 Nearest Distance First</option>
+            {% if user_role == 'farmer' %}
+              <option value="mine_first" {% if sort_by == 'mine_first' %}selected{% endif %}>⭐ My Farm Lots First</option>
+            {% endif %}
+            <option value="price_low" {% if sort_by == 'price_low' %}selected{% endif %}>₹ Lowest Price First</option>
+            <option value="urgent" {% if sort_by == 'urgent' %}selected{% endif %}>⚡ Urgent Rescue First</option>
+          </select>
+        </div>
+
+        <div style="display: flex; align-items: flex-end; gap: 0.5rem;">
+          <button type="submit" class="btn btn-primary" style="height: 42px; flex: 1;">Apply</button>
+          <a href="{{ url_for('nearby_products_web') }}" class="btn btn-secondary" style="height: 42px;">Reset</a>
+        </div>
+      </div>
+
+      <!-- Quick Radius & Focus Pills -->
+      <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; border-top: 1px solid #f1f5f9; padding-top: 0.85rem;">
+        <span style="font-size: 0.8rem; font-weight: 800; color: #64748b;">QUICK RADIUS:</span>
+        {% for r_val, r_lbl in [('25', '25 km'), ('50', '50 km'), ('100', '100 km'), ('150', '150 km'), ('0', 'All TN')] %}
+          <a href="{{ url_for('nearby_products_web', district=active_district, radius_km=r_val, category=category, q=search_q, sort=sort_by, lat=lat_str, lng=lng_str, urgent_only=('1' if urgent_only else ''), only_mine=('1' if only_mine else '')) }}"
+             class="nearby-pill {% if radius_km_str == r_val %}active{% endif %}">
+            {{ r_lbl }}
+          </a>
+        {% endfor %}
+
+        <span style="width: 1px; height: 20px; background: #e2e8f0; margin: 0 0.25rem;"></span>
+
+        <label style="display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.83rem; font-weight: 700; color: #c2410c; cursor: pointer;">
+          <input type="checkbox" name="urgent_only" value="1" {% if urgent_only %}checked{% endif %} onchange="document.getElementById('nearbyFilterForm').submit()">
+          ⚡ Urgent Only
+        </label>
+
+        {% if user_role == 'farmer' %}
+          <label style="display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.83rem; font-weight: 700; color: #15803d; cursor: pointer; margin-left: 0.5rem;">
+            <input type="checkbox" name="only_mine" value="1" {% if only_mine %}checked{% endif %} onchange="document.getElementById('nearbyFilterForm').submit()">
+            ⭐ My Farm Lots Only
+          </label>
+        {% endif %}
+      </div>
+    </form>
+  </div>
+
+  <!-- Summary Stats Bar -->
+  <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1.25rem;">
+    <h2 style="font-size: 1.4rem; font-weight: 800; color: #0f172a; margin: 0;">
+      🥕 Nearby Location Products
+      <span style="font-size: 0.95rem; font-weight: 600; color: #64748b;">({{ products|length }} found around {{ center_label }})</span>
+    </h2>
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+      {% if user_role == 'farmer' %}
+        <a href="#nearbyBuyersSection" class="nearby-pill">🛒 {{ nearby_buyers|length }} Nearby Buyers</a>
+        <a href="#nearbyDemandSection" class="nearby-pill">📋 {{ nearby_requirements|length }} Local Demand</a>
+      {% else %}
+        <a href="#nearbyFarmersSection" class="nearby-pill">👨‍🌾 {{ nearby_farmers|length }} Nearby Farmers</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Nearby Products Grid -->
+  {% if products %}
+    <div class="nearby-grid" style="margin-bottom: 3rem;">
+      {% for item in products %}
+        {% set photo_src = item.photo if (item.photo and (item.photo.startswith('http://') or item.photo.startswith('https://'))) else url_for('static', filename='uploads/' ~ (item.photo or 'tomatoes.jpg')) %}
+        <div class="nearby-card {% if item.is_mine %}is-mine{% endif %}">
+          <div style="position: relative; height: 180px; background: #f1f5f9; overflow: hidden;">
+            <img src="{{ photo_src }}" alt="{{ item.crop_name }}"
+                 onerror="this.onerror=null; this.src='{{ url_for('static', filename='uploads/tomatoes.jpg') }}';"
+                 style="width: 100%; height: 100%; object-fit: cover;">
+
+            <!-- Distance Badge -->
+            <div style="position: absolute; top: 10px; left: 10px; background: rgba(15, 23, 42, 0.85); color: #ffffff; font-size: 0.76rem; font-weight: 800; padding: 0.25rem 0.65rem; border-radius: 999px;">
+              📍 {% if item.distance_km == 0 %}Same Hub{% else %}{{ item.distance_km }} km{% endif %}
+            </div>
+
+            <!-- Urgent / Source Badge -->
+            <div style="position: absolute; top: 10px; right: 10px; display: flex; flex-direction: column; gap: 4px; align-items: flex-end;">
+              {% if item.is_urgent %}
+                <span style="background: #dc2626; color: #ffffff; font-size: 0.7rem; font-weight: 800; padding: 0.2rem 0.55rem; border-radius: 999px;">⚡ URGENT</span>
+              {% endif %}
+              {% if item.is_mine %}
+                <span style="background: #15803d; color: #ffffff; font-size: 0.7rem; font-weight: 800; padding: 0.2rem 0.55rem; border-radius: 999px;">⭐ YOUR LOT</span>
+              {% endif %}
+            </div>
+
+            <!-- Transit Time Pill -->
+            <div style="position: absolute; bottom: 8px; left: 10px; background: rgba(255,255,255,0.92); color: #0f172a; font-size: 0.72rem; font-weight: 700; padding: 0.2rem 0.55rem; border-radius: 8px;">
+              🚚 {{ item.transit_text }}
+            </div>
+          </div>
+
+          <div style="padding: 1rem; flex: 1; display: flex; flex-direction: column; justify-content: space-between;">
+            <div>
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; margin-bottom: 0.35rem;">
+                <span style="font-size: 0.72rem; font-weight: 800; color: #15803d; background: #dcfce7; padding: 0.15rem 0.5rem; border-radius: 6px;">{{ item.category }}</span>
+                <span style="font-size: 0.78rem; font-weight: 700; color: #334155;">{{ item.quantity }} {{ item.unit }}</span>
+              </div>
+
+              <h3 style="font-size: 1.05rem; font-weight: 800; color: #0f172a; margin: 0 0 0.35rem 0; line-height: 1.3;">
+                {% if item._source == 'rescue' %}
+                  <a href="{{ url_for('rescue_product_detail', product_id=item.id) }}" style="color: inherit; text-decoration: none;">{{ item.crop_name }}</a>
+                {% else %}
+                  <a href="{{ url_for('listing_detail', listing_id=item.id) }}" style="color: inherit; text-decoration: none;">{{ item.crop_name }}</a>
+                {% endif %}
+              </h3>
+
+              <div style="font-size: 0.82rem; color: #475569; margin-bottom: 0.25rem;">
+                {% if item.is_mine %}
+                  <strong style="color: #15803d;">⭐ Your Farm Listing</strong>
+                {% else %}
+                  👨‍🌾 <a href="{{ url_for('view_seller_profile', seller_id=item.farmer_id) }}" style="color: #1e293b; text-decoration: none; font-weight: 700;">{{ item.farmer_name.replace('[DEMO] ', '') }}</a>
+                  {% if item.is_verified_seller %}
+                    <span style="background: #dcfce7; color: #15803d; font-size: 0.68rem; font-weight: 800; padding: 0.1rem 0.4rem; border-radius: 4px;">✓ Verified</span>
+                  {% endif %}
+                {% endif %}
+              </div>
+
+              <div style="font-size: 0.8rem; color: #64748b; margin-bottom: 0.65rem;">
+                📍 {{ item.village_town }}{% if item.district and item.district not in (item.village_town or '') %}, {{ item.district }}{% endif %}
+              </div>
+
+              <div style="display: flex; align-items: baseline; gap: 0.4rem; margin-bottom: 0.85rem;">
+                <span style="font-size: 1.4rem; font-weight: 800; color: #15803d;">₹{{ "%.0f"|format(item.price_per_unit or 0) }}</span>
+                <span style="font-size: 0.82rem; color: #64748b;">/ {{ item.unit }}</span>
+                {% if item.original_price and item.original_price > (item.price_per_unit or 0) %}
+                  <span style="font-size: 0.85rem; color: #94a3b8; text-decoration: line-through;">₹{{ "%.0f"|format(item.original_price) }}</span>
+                {% endif %}
+              </div>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 0.45rem;">
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.45rem;">
+                {% if item._source == 'rescue' %}
+                  <a href="{{ url_for('rescue_product_detail', product_id=item.id) }}" class="btn btn-secondary" style="text-align: center; font-size: 0.8rem; padding: 0.48rem;">View Details</a>
+                  <a href="{{ url_for('checkout_rescue_product', product_id=item.id) }}" class="btn btn-primary" style="text-align: center; font-size: 0.8rem; padding: 0.48rem;">🛒 Order</a>
+                {% else %}
+                  <a href="{{ url_for('listing_detail', listing_id=item.id) }}" class="btn btn-secondary" style="text-align: center; font-size: 0.8rem; padding: 0.48rem;">View Details</a>
+                  <a href="{{ url_for('checkout_direct', listing_id=item.id) }}" class="btn btn-primary" style="text-align: center; font-size: 0.8rem; padding: 0.48rem;">🛒 Order</a>
+                {% endif %}
+              </div>
+              {% if item._source == 'rescue' %}
+                <a href="{{ url_for('schedule_direct_meeting', product_id=item.id) }}" class="btn" style="text-align: center; font-size: 0.8rem; padding: 0.45rem; background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; font-weight: 700;">
+                  🤝 Schedule Direct Meet
+                </a>
+              {% else %}
+                <a href="{{ url_for('find_sellers', q=item.crop_name, district=item.district) }}" class="btn" style="text-align: center; font-size: 0.8rem; padding: 0.45rem; background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; font-weight: 700;">
+                  🤝 Meet &amp; Buy Direct
+                </a>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 3rem 1.5rem; text-align: center; margin-bottom: 3rem;">
+      <div style="font-size: 2.5rem; margin-bottom: 0.5rem;">📍</div>
+      <h3 style="font-size: 1.2rem; font-weight: 800; color: #0f172a; margin-bottom: 0.4rem;">
+        No products found within {% if radius_km > 0 %}{{ radius_km|int }} km of {{ center_label }}{% else %}{{ center_label }}{% endif %}
+      </h3>
+      <p style="color: #64748b; margin-bottom: 1.25rem;">Try expanding the radius to 200 km or viewing all Tamil Nadu harvests.</p>
+      <a href="{{ url_for('nearby_products_web', district=active_district, radius_km='0') }}" class="btn btn-primary">
+        Show All Tamil Nadu Products
+      </a>
+    </div>
+  {% endif %}
+
+  <!-- ROLE-SPECIFIC NEARBY PARTNERS SECTION -->
+  {% if user_role == 'farmer' %}
+    <!-- Nearby Active Buyer Demand -->
+    <div id="nearbyDemandSection" style="margin-bottom: 2.5rem;">
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1rem;">
+        <h2 style="font-size: 1.35rem; font-weight: 800; color: #0f172a; margin: 0;">
+          📋 Nearby Active Buyer Demand ({{ nearby_requirements|length }})
+        </h2>
+        <a href="{{ url_for('nearby_buyers', district=active_district) }}" class="btn btn-secondary" style="font-size: 0.85rem;">
+          Open Full Buyer Matching →
+        </a>
+      </div>
+      {% if nearby_requirements %}
+        <div class="partner-grid">
+          {% for req in nearby_requirements %}
+            <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 1.1rem; box-shadow: 0 3px 10px rgba(15,23,42,0.03);">
+              <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.4rem;">
+                <strong style="font-size: 1.02rem; color: #0f172a;">🌱 {{ req.crop_name }} ({{ req.required_quantity }} {{ req.unit or 'kg' }})</strong>
+                <span style="background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; font-size: 0.74rem; font-weight: 800; padding: 0.15rem 0.55rem; border-radius: 999px; white-space: nowrap;">
+                  📍 {% if req.distance_km == 0 %}Same Hub{% else %}{{ req.distance_km }} km{% endif %}
+                </span>
+              </div>
+              <div style="font-size: 0.84rem; color: #475569; margin-bottom: 0.25rem;">
+                🛒 <strong>{{ req.buyer_name }}</strong> ({{ req.business_type }})
+              </div>
+              <div style="font-size: 0.82rem; color: #64748b; margin-bottom: 0.75rem;">
+                📍 {{ req.village_town ~ ', ' if req.village_town else '' }}{{ req.district }} • 🚚 {{ req.transit_text }}
+                <br>💰 Target: <strong>{% if req.target_price %}₹{{ req.target_price }}/{{ req.unit or 'kg' }}{% else %}Market Rate{% endif %}</strong>
+              </div>
+              <a href="{{ url_for('nearby_buyers', q=req.crop_name, district=req.district) }}" class="btn btn-primary" style="width: 100%; text-align: center; font-size: 0.82rem; padding: 0.5rem;">
+                💼 Send Offer to Buyer
+              </a>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p style="color: #64748b;">No active buyer requirements within this radius. Expand to All Tamil Nadu to see all wholesale demand.</p>
+      {% endif %}
+    </div>
+
+    <!-- Nearby Commercial Buyers -->
+    <div id="nearbyBuyersSection">
+      <h2 style="font-size: 1.35rem; font-weight: 800; color: #0f172a; margin: 0 0 1rem 0;">
+        🛒 Nearby Registered Buyers ({{ nearby_buyers|length }})
+      </h2>
+      {% if nearby_buyers %}
+        <div class="partner-grid">
+          {% for b in nearby_buyers %}
+            <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 1.1rem; box-shadow: 0 3px 10px rgba(15,23,42,0.03);">
+              <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.35rem;">
+                <strong style="font-size: 1rem; color: #0f172a;">🛒 {{ b.name }}</strong>
+                <span style="background: #eff6ff; color: #0369a1; border: 1px solid #bae6fd; font-size: 0.74rem; font-weight: 800; padding: 0.15rem 0.55rem; border-radius: 999px; white-space: nowrap;">
+                  📍 {% if b.distance_km == 0 %}Same Hub{% else %}{{ b.distance_km }} km{% endif %}
+                </span>
+              </div>
+              <div style="font-size: 0.83rem; color: #475569; margin-bottom: 0.5rem;">
+                {{ b.user_type }} • 📍 {{ b.location or b.district }} ({{ b.district }})
+                <br>🚚 {{ b.transit_text }} • 📋 {{ b.open_needs }} Active Needs • 📦 {{ b.total_orders }} Orders
+              </div>
+              <div style="display: flex; gap: 0.5rem;">
+                <a href="{{ url_for('nearby_buyers', district=b.district) }}" class="btn btn-primary" style="flex: 1; text-align: center; font-size: 0.8rem; padding: 0.45rem;">View Demand</a>
+                {% if b.phone %}
+                  <a href="tel:{{ b.phone }}" class="btn btn-secondary" style="font-size: 0.8rem; padding: 0.45rem 0.75rem;">📞 Call</a>
+                {% endif %}
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p style="color: #64748b;">No registered buyers found within this radius.</p>
+      {% endif %}
+    </div>
+  {% else %}
+    <!-- Nearby Verified Farmers for Buyers & Guests -->
+    <div id="nearbyFarmersSection">
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1rem;">
+        <h2 style="font-size: 1.35rem; font-weight: 800; color: #0f172a; margin: 0;">
+          👨‍🌾 Nearby Farmers &amp; Verified Farms ({{ nearby_farmers|length }})
+        </h2>
+        <a href="{{ url_for('find_sellers', district=active_district) }}" class="btn btn-secondary" style="font-size: 0.85rem;">
+          🤝 Schedule Direct Farmgate Visit →
+        </a>
+      </div>
+      {% if nearby_farmers %}
+        <div class="partner-grid">
+          {% for f in nearby_farmers %}
+            <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 1.15rem; box-shadow: 0 3px 10px rgba(15,23,42,0.03);">
+              <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.35rem;">
+                <div>
+                  <strong style="font-size: 1.02rem; color: #0f172a;">👨‍🌾 {{ f.farm_name or f.name }}</strong>
+                  <div style="font-size: 0.82rem; color: #64748b;">{{ f.name }} • 📍 {{ f.district }}</div>
+                </div>
+                <span style="background: #eff6ff; color: #0369a1; border: 1px solid #bae6fd; font-size: 0.74rem; font-weight: 800; padding: 0.15rem 0.55rem; border-radius: 999px; white-space: nowrap;">
+                  📍 {% if f.distance_km == 0 %}Same Hub{% else %}{{ f.distance_km }} km{% endif %}
+                </span>
+              </div>
+
+              <div style="display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.5rem 0;">
+                {% if f.is_verified_seller %}
+                  <span style="background: #dcfce7; color: #15803d; font-size: 0.72rem; font-weight: 800; padding: 0.15rem 0.55rem; border-radius: 999px;">
+                    🛡️ Verified{% if f.seller_auth_id %} • {{ f.seller_auth_id }}{% endif %}
+                  </span>
+                {% endif %}
+                <span style="background: #fef3c7; color: #b45309; font-size: 0.72rem; font-weight: 800; padding: 0.15rem 0.55rem; border-radius: 999px;">
+                  ★ {{ f.avg_rating }} ({{ f.review_count }})
+                </span>
+                <span style="background: #f1f5f9; color: #334155; font-size: 0.72rem; font-weight: 700; padding: 0.15rem 0.55rem; border-radius: 999px;">
+                  🌾 {{ f.active_lots }} Active Lots
+                </span>
+              </div>
+
+              <div style="font-size: 0.8rem; color: #64748b; margin-bottom: 0.75rem;">
+                🚚 {{ f.transit_text }}{% if f.top_crops_list %} • {{ f.top_crops_list|join(', ') }}{% endif %}
+              </div>
+
+              <div style="display: flex; gap: 0.5rem;">
+                <a href="{{ url_for('view_seller_profile', seller_id=f.id) }}" class="btn btn-primary" style="flex: 1; text-align: center; font-size: 0.8rem; padding: 0.48rem;">
+                  🌾 View Farm &amp; Produce
+                </a>
+                {% if f.phone %}
+                  <a href="tel:{{ f.phone }}" class="btn btn-secondary" style="font-size: 0.8rem; padding: 0.48rem 0.75rem;">📞</a>
+                {% endif %}
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p style="color: #64748b;">No farmers found within this radius. Expand the distance filter to see more Tamil Nadu farms.</p>
+      {% endif %}
+    </div>
+  {% endif %}
+</div>
+
+<script>
+function clearGpsAndSubmit() {
+  document.getElementById('nearbyLatInput').value = '';
+  document.getElementById('nearbyLngInput').value = '';
+  document.getElementById('nearbyFilterForm').submit();
+}
+
+function detectNearbyGPS() {
+  const btn = document.getElementById('heroGpsBtn');
+  const msg = document.getElementById('gpsStatusMsg');
+  if (!navigator.geolocation) {
+    msg.style.display = 'block';
+    msg.style.color = '#fde047';
+    msg.textContent = '⚠️ Geolocation is not supported by this browser. Please choose your Tamil Nadu district below.';
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = '📡 Detecting GPS...';
+  msg.style.display = 'block';
+  msg.style.color = '#dcfce7';
+  msg.textContent = '🛰️ Fetching your exact GPS coordinates...';
+  navigator.geolocation.getCurrentPosition(
+    function(pos) {
+      document.getElementById('nearbyLatInput').value = pos.coords.latitude.toFixed(6);
+      document.getElementById('nearbyLngInput').value = pos.coords.longitude.toFixed(6);
+      msg.textContent = '✅ GPS locked (' + pos.coords.latitude.toFixed(4) + ', ' + pos.coords.longitude.toFixed(4) + ') — loading nearest produce...';
+      document.getElementById('nearbyFilterForm').submit();
+    },
+    function(err) {
+      btn.disabled = false;
+      btn.textContent = '📡 Use My Live GPS';
+      msg.style.color = '#fde047';
+      msg.textContent = '⚠️ Could not access GPS (' + (err.message || 'permission denied') + '). Select any of the 38 Tamil Nadu districts below.';
+    },
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+  );
+}
+</script>
+{% endblock %}

@@ -91,6 +91,11 @@
                 </a>
               </li>
               <li>
+                <a href="{{ url_for('nearby_products_web') }}" class="nav-link {% if request.endpoint == 'nearby_products_web' %}active{% endif %}" style="color: #0369a1; font-weight: 700;">
+                  📍 {{ 'Nearby Products' if lang == 'en' else 'அருகிலுள்ள பொருட்கள்' }}
+                </a>
+              </li>
+              <li>
                 <a href="{{ url_for('nearby_buyers') }}" class="nav-link {% if request.endpoint == 'nearby_buyers' %}active{% endif %}">
                   👥 {{ _t('nearby_buyers') }}
                 </a>
@@ -120,6 +125,11 @@
               <li>
                 <a href="{{ url_for('buyer_dashboard') }}" class="nav-link {% if request.endpoint == 'buyer_dashboard' %}active{% endif %}">
                   🏢 {{ 'Buyer Portal' if lang == 'en' else 'வாங்குபவர் தளம்' }}
+                </a>
+              </li>
+              <li>
+                <a href="{{ url_for('nearby_products_web') }}" class="nav-link {% if request.endpoint == 'nearby_products_web' %}active{% endif %}" style="color: #0369a1; font-weight: 700;">
+                  📍 {{ 'Nearby' if lang == 'en' else 'அருகில்' }}
                 </a>
               </li>
               <li>
@@ -167,6 +177,11 @@
               <li>
                 <a href="{{ url_for('browse_listings') }}" class="nav-link {% if request.endpoint == 'browse_listings' %}active{% endif %}">
                   🥕 {{ _t('browse_produce') }}
+                </a>
+              </li>
+              <li>
+                <a href="{{ url_for('nearby_products_web') }}" class="nav-link {% if request.endpoint == 'nearby_products_web' %}active{% endif %}" style="color: #0369a1; font-weight: 700;">
+                  📍 {{ 'Nearby Products' if lang == 'en' else 'அருகிலுள்ள பொருட்கள்' }}
                 </a>
               </li>
               <li>
@@ -231,6 +246,9 @@
                 <a href="{{ url_for('farmer_dashboard') }}#ordersSection" class="nav-link">📦 {{ _t('my_orders') }}</a>
               </li>
               <li class="mobile-only-nav">
+                <a href="{{ url_for('nearby_products_web') }}" class="nav-link {% if request.endpoint == 'nearby_products_web' %}active{% endif %}" style="color: #0369a1; font-weight: 700;">📍 {{ 'Nearby Products' if lang == 'en' else 'அருகிலுள்ள பொருட்கள்' }}</a>
+              </li>
+              <li class="mobile-only-nav">
                 <a href="{{ url_for('nearby_buyers') }}" class="nav-link">👥 {{ _t('nearby_buyers') }}</a>
               </li>
               <li class="mobile-only-nav">
@@ -249,6 +267,9 @@
               <!-- Buyer Mobile Links -->
               <li class="mobile-only-nav">
                 <a href="{{ url_for('buyer_dashboard') }}" class="nav-link {% if request.endpoint == 'buyer_dashboard' %}active{% endif %}">🏢 {{ 'Buyer Portal' if lang == 'en' else 'வாங்குபவர் தளம்' }}</a>
+              </li>
+              <li class="mobile-only-nav">
+                <a href="{{ url_for('nearby_products_web') }}" class="nav-link {% if request.endpoint == 'nearby_products_web' %}active{% endif %}" style="color: #0369a1; font-weight: 700;">📍 {{ 'Nearby Products' if lang == 'en' else 'அருகிலுள்ள பொருட்கள்' }}</a>
               </li>
               <li class="mobile-only-nav">
                 <a href="{{ url_for('browse_listings') }}" class="nav-link">🥕 {{ _t('browse_produce') }}</a>
@@ -275,6 +296,9 @@
               <!-- Admin Mobile Links -->
               <li class="mobile-only-nav">
                 <a href="{{ url_for('admin_dashboard') }}" class="nav-link {% if request.endpoint == 'admin_dashboard' %}active{% endif %}">⚡ {{ _t('admin_panel') }}</a>
+              </li>
+              <li class="mobile-only-nav">
+                <a href="{{ url_for('nearby_products_web') }}" class="nav-link {% if request.endpoint == 'nearby_products_web' %}active{% endif %}" style="color: #0369a1; font-weight: 700;">📍 {{ 'Nearby Products' if lang == 'en' else 'அருகிலுள்ள பொருட்கள்' }}</a>
               </li>
               <li class="mobile-only-nav">
                 <a href="{{ url_for('browse_listings') }}" class="nav-link">🥕 {{ _t('browse_produce') }}</a>

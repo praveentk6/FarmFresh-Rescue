@@ -188,6 +188,27 @@ def calculate_haversine_distance(lat1, lon1, lat2, lon2):
         'transit_text': transit_text
     }
 
+
+def resolve_nearest_tn_district(lat, lng):
+    """Find the closest Tamil Nadu district hub to a real GPS (lat, lng) coordinate."""
+    best_dist = 'Tiruchirappalli'
+    best_hub = TN_DISTRICT_COORDINATES['Tiruchirappalli']['hub']
+    best_km = 99999.0
+    try:
+        lat_f = float(lat)
+        lng_f = float(lng)
+    except (ValueError, TypeError):
+        return best_dist, best_hub, 0.0
+
+    for d_name, info in TN_DISTRICT_COORDINATES.items():
+        d_info = calculate_haversine_distance(lat_f, lng_f, info['lat'], info['lng'])
+        sl_km = float(d_info.get('straight_line_km', 99999.0))
+        if sl_km < best_km:
+            best_km = sl_km
+            best_dist = d_name
+            best_hub = info.get('hub', d_name)
+    return best_dist, best_hub, round(best_km, 1)
+
 # ==========================================
 # Post-Harvest Crop Profiles & Freshness Models
 # ==========================================
