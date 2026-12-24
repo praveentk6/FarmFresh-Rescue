@@ -13,33 +13,40 @@ const RADIUS_OPTIONS = [
   { label: '25 km', val: 25 },
   { label: '50 km', val: 50 },
   { label: '100 km', val: 100 },
+  { label: '150 km', val: 150 },
   { label: '200 km', val: 200 },
   { label: 'All TN', val: 0 },
 ];
 
 const QUICK_DISTRICTS = [
-  'Coimbatore', 'Erode', 'Salem', 'Madurai', 'Dindigul',
-  'Krishnagiri', 'Chennai', 'Trichy', 'Thanjavur', 'Theni', 'Pollachi',
+  'Coimbatore', 'Tiruppur', 'Dindigul', 'Erode', 'Madurai',
+  'Nilgiris', 'Salem', 'Krishnagiri', 'Theni', 'Tiruchirappalli', 'Thanjavur', 'Chennai',
 ];
+
+const PROD_CATEGORIES = ['All', 'Vegetables', 'Fruits', 'Grains & Pulses', 'Other'];
 
 export default function NearbySellerScreen({ navigation }) {
   const { user } = useAuth();
   const [district, setDistrict] = useState(user?.district || 'Coimbatore');
   const [radius, setRadius] = useState(150);
   const [search, setSearch] = useState('');
-  const [tab, setTab] = useState('buyers'); // buyers | demand | products
+  const [category, setCategory] = useState('All');
+  const [onlyMine, setOnlyMine] = useState(false);
+  const [tab, setTab] = useState('products'); // products | buyers | demand
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [meetItem, setMeetItem] = useState(null);
 
-  const loadNearby = useCallback(async (distOverride, radOverride, searchOverride) => {
+  const loadNearby = useCallback(async () => {
     try {
-      const d = distOverride !== undefined ? distOverride : district;
-      const r = radOverride !== undefined ? radOverride : radius;
-      const q = searchOverride !== undefined ? searchOverride : search;
-      const qs = `district=${encodeURIComponent(d)}&radius_km=${encodeURIComponent(r)}&search=${encodeURIComponent(q.trim())}`;
-      const res = await apiRequest(`/api/mobile/nearby/seller?${qs}`);
+      const params = new URLSearchParams();
+      params.append('district', district);
+      params.append('radius_km', String(radius));
+      if (search.trim()) params.append('search', search.trim());
+      if (category !== 'All') params.append('category', category);
+      if (onlyMine) params.append('only_mine', '1');
+      const res = await apiRequest(`/api/mobile/nearby/seller?${params.toString()}`);
       setData(res);
     } catch (e) {
       Alert.alert('Nearby Search Error', e.message);
@@ -47,45 +54,58 @@ export default function NearbySellerScreen({ navigation }) {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [district, radius, search]);
+  }, [district, radius, search, category, onlyMine]);
 
   useEffect(() => {
     loadNearby();
-  }, [district, radius]);
+  }, [district, radius, category, onlyMine]);
 
   const buyers = data?.buyers || [];
   const requirements = data?.requirements || [];
   const products = data?.products || [];
   const center = data?.center || { district };
 
+  function openProduct(p) {
+    if (p._source === 'rescue') {
+      navigation.navigate('RescueProductDetail', { productId: p.id, initialProduct: p });
+    } else {
+      navigation.navigate('ProductDetail', { listingId: p.id, initialItem: p });
+    }
+  }
+
   return (
     <SafeAreaView style={styles.safe} edges={['bottom']}>
       <View style={styles.header}>
         <View style={styles.rowBetween}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.title}>📍 Nearby Buyers &amp; Local Products</Text>
+            <Text style={styles.title}>📍 Nearby Products &amp; Buyers</Text>
             <Text style={styles.sub}>
-              Farm hub: <Text style={{ fontWeight: '800', color: COLORS.primaryDeep }}>{center.district}</Text>
+              Farm hub: <Text style={{ fontWeight: '900', color: COLORS.primaryDeep }}>{center.district}</Text>
               {radius > 0 ? ` • Within ${radius} km` : ' • All Tamil Nadu'}
             </Text>
           </View>
-          <TouchableOpacity
-            style={styles.mapPill}
-            onPress={() => navigation.navigate('LiveMap')}
-          >
-            <Text style={styles.mapPillText}>🗺️ Map</Text>
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', gap: 6 }}>
+            {!!user?.district && user.district !== district && (
+              <TouchableOpacity style={styles.mapPill} onPress={() => setDistrict(user.district)}>
+                <Text style={styles.mapPillText}>📍 My Farm</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity style={styles.mapPill} onPress={() => navigation.navigate('LiveMap')}>
+              <Text style={styles.mapPillText}>🗺️ Map</Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
           <TextInput
             style={[styles.search, { flex: 1 }]}
-            placeholder="Search nearby buyer, crop demand, or district..."
+            placeholder="Search nearby crop, buyer, or district..."
             value={search}
             onChangeText={setSearch}
-            onSubmitEditing={() => loadNearby(district, radius, search)}
+            returnKeyType="search"
+            onSubmitEditing={loadNearby}
           />
-          <TouchableOpacity style={styles.searchBtn} onPress={() => loadNearby(district, radius, search)}>
+          <TouchableOpacity style={styles.searchBtn} onPress={loadNearby}>
             <Text style={{ color: '#fff', fontWeight: '800', fontSize: 12 }}>Go</Text>
           </TouchableOpacity>
         </View>
@@ -119,6 +139,14 @@ export default function NearbySellerScreen({ navigation }) {
         {/* 3-Tab Switcher */}
         <View style={styles.tabRow}>
           <TouchableOpacity
+            style={[styles.tabBtn, tab === 'products' && styles.tabBtnActive]}
+            onPress={() => setTab('products')}
+          >
+            <Text style={[styles.tabText, tab === 'products' && { color: '#fff' }]} numberOfLines={1}>
+              🌾 Products ({products.length})
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
             style={[styles.tabBtn, tab === 'buyers' && styles.tabBtnActive]}
             onPress={() => setTab('buyers')}
           >
@@ -131,18 +159,31 @@ export default function NearbySellerScreen({ navigation }) {
             onPress={() => setTab('demand')}
           >
             <Text style={[styles.tabText, tab === 'demand' && { color: '#fff' }]} numberOfLines={1}>
-              📋 Needs ({requirements.length})
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.tabBtn, tab === 'products' && styles.tabBtnActive]}
-            onPress={() => setTab('products')}
-          >
-            <Text style={[styles.tabText, tab === 'products' && { color: '#fff' }]} numberOfLines={1}>
-              🌾 Products ({products.length})
+              📋 Demand ({requirements.length})
             </Text>
           </TouchableOpacity>
         </View>
+
+        {/* Product Sub-Filters */}
+        {tab === 'products' && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }} contentContainerStyle={{ gap: 6 }}>
+            <TouchableOpacity
+              style={[styles.subChip, onlyMine && { backgroundColor: COLORS.primaryDeep, borderColor: COLORS.primaryDeep }]}
+              onPress={() => setOnlyMine(!onlyMine)}
+            >
+              <Text style={[styles.subChipText, onlyMine && { color: '#fff' }]}>⭐ My Lots Only</Text>
+            </TouchableOpacity>
+            {PROD_CATEGORIES.map((c) => (
+              <TouchableOpacity
+                key={c}
+                style={[styles.subChip, category === c && { backgroundColor: COLORS.primary, borderColor: COLORS.primary }]}
+                onPress={() => setCategory(c)}
+              >
+                <Text style={[styles.subChipText, category === c && { color: '#fff' }]}>{c}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        )}
       </View>
 
       {loading ? (
@@ -154,12 +195,68 @@ export default function NearbySellerScreen({ navigation }) {
           contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadNearby(); }} />}
         >
-          {/* TAB 1: NEARBY BUYERS */}
+          {/* TAB 1: NEARBY LOCAL PRODUCTS (MY LOTS + LOCAL MARKET BENCHMARK) */}
+          {tab === 'products' && (
+            products.length === 0 ? (
+              <View style={[styles.card, SHADOW, { alignItems: 'center', paddingVertical: 24 }]}>
+                <Text style={{ fontSize: 28 }}>🌾</Text>
+                <Text style={{ fontWeight: '800', color: COLORS.text, marginTop: 6 }}>
+                  No local produce found within {radius > 0 ? `${radius} km of ${center.district}` : center.district}
+                </Text>
+                <TouchableOpacity
+                  style={[styles.btnGreen, { marginTop: 10, paddingHorizontal: 16 }]}
+                  onPress={() => { setRadius(0); setCategory('All'); setOnlyMine(false); setSearch(''); }}
+                >
+                  <Text style={styles.btnText}>View All Tamil Nadu Products</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              products.map((p) => {
+                const imgUri = resolveImageUrl(p.photo_url || p.photo);
+                const distLabel = p.distance_km === 0 ? 'Same Hub' : `${p.distance_km} km`;
+                return (
+                  <View key={`${p._source || 'l'}-${p.id}`} style={[styles.card, SHADOW, p.is_mine && { borderColor: COLORS.primary, backgroundColor: '#f0fdf4' }]}>
+                    <View style={{ flexDirection: 'row', gap: 12 }}>
+                      {!!imgUri && <Image source={{ uri: imgUri }} style={styles.thumb} />}
+                      <View style={{ flex: 1 }}>
+                        <View style={styles.rowBetween}>
+                          <Text style={styles.cardTitle} numberOfLines={1}>{p.crop_name || p.product_name}</Text>
+                          <View style={styles.distBadge}>
+                            <Text style={styles.distText}>📍 {distLabel}</Text>
+                          </View>
+                        </View>
+                        <Text style={styles.meta}>
+                          {p.is_mine ? '⭐ Your Farm Lot' : `👨‍🌾 ${p.farmer_name}`} • {p.district} • 🚚 {p.transit_text}
+                        </Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
+                          <Text style={styles.price}>₹{Number(p.price_per_unit || p.rescue_price || 0).toFixed(0)}/{p.unit || 'kg'}</Text>
+                          <Text style={styles.meta}>• {p.quantity} {p.unit || 'kg'}</Text>
+                          {(p.is_urgent || p.urgency_level === 'Urgent Sale') && (
+                            <View style={styles.urgentBadge}><Text style={styles.urgentText}>⚡ URGENT</Text></View>
+                          )}
+                        </View>
+                      </View>
+                    </View>
+                    <View style={styles.actions}>
+                      <TouchableOpacity style={[styles.btnGreen, { flex: 1 }]} onPress={() => setMeetItem(p)}>
+                        <Text style={styles.btnText}>🤝 Invite Buyer Direct Meet</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={styles.btnBlue} onPress={() => openProduct(p)}>
+                        <Text style={styles.btnText}>View</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                );
+              })
+            )
+          )}
+
+          {/* TAB 2: NEARBY BUYERS */}
           {tab === 'buyers' && (
             buyers.length === 0 ? (
               <View style={[styles.card, SHADOW, { alignItems: 'center', paddingVertical: 24 }]}>
                 <Text style={{ fontSize: 28 }}>🛒</Text>
-                <Text style={{ fontWeight: '800', color: COLORS.text, marginTop: 6 }}>No buyers within {radius} km of {district}</Text>
+                <Text style={{ fontWeight: '800', color: COLORS.text, marginTop: 6 }}>No buyers within {radius} km of {center.district}</Text>
                 <TouchableOpacity style={[styles.btnGreen, { marginTop: 10, paddingHorizontal: 16 }]} onPress={() => setRadius(0)}>
                   <Text style={styles.btnText}>Expand to All Tamil Nadu</Text>
                 </TouchableOpacity>
@@ -167,6 +264,7 @@ export default function NearbySellerScreen({ navigation }) {
             ) : (
               buyers.map((b) => {
                 const phone = (b.phone || '').replace(/[^0-9]/g, '');
+                const distLabel = b.distance_km === 0 ? 'Same Hub' : `${b.distance_km} km`;
                 return (
                   <View key={b.id} style={[styles.card, SHADOW]}>
                     <View style={styles.rowBetween}>
@@ -177,20 +275,14 @@ export default function NearbySellerScreen({ navigation }) {
                         </Text>
                       </View>
                       <View style={styles.distBadge}>
-                        <Text style={styles.distText}>📍 {b.distance_km} km</Text>
+                        <Text style={styles.distText}>📍 {distLabel}</Text>
                       </View>
                     </View>
 
                     <View style={styles.badgeRow}>
-                      <View style={styles.transitBadge}>
-                        <Text style={styles.transitText}>🚚 {b.transit_text}</Text>
-                      </View>
-                      <View style={styles.needBadge}>
-                        <Text style={styles.needText}>📋 {b.open_needs || 0} Open Needs</Text>
-                      </View>
-                      <View style={styles.ordBadge}>
-                        <Text style={styles.ordText}>📦 {b.total_orders || 0} Orders</Text>
-                      </View>
+                      <View style={styles.transitBadge}><Text style={styles.transitText}>🚚 {b.transit_text}</Text></View>
+                      <View style={styles.needBadge}><Text style={styles.needText}>📋 {b.open_needs || 0} Active Needs</Text></View>
+                      <View style={styles.ordBadge}><Text style={styles.ordText}>📦 {b.total_orders || 0} Orders</Text></View>
                     </View>
 
                     <View style={styles.actions}>
@@ -200,10 +292,7 @@ export default function NearbySellerScreen({ navigation }) {
                       >
                         <Text style={styles.btnText}>💬 Pitch Harvest</Text>
                       </TouchableOpacity>
-                      <TouchableOpacity
-                        style={[styles.btnBlue, { flex: 1 }]}
-                        onPress={() => navigation.navigate('MeetFarmers')}
-                      >
+                      <TouchableOpacity style={[styles.btnBlue, { flex: 1 }]} onPress={() => navigation.navigate('MeetFarmers')}>
                         <Text style={styles.btnText}>🤝 Direct Meet</Text>
                       </TouchableOpacity>
                       {phone.length >= 10 && (
@@ -218,92 +307,44 @@ export default function NearbySellerScreen({ navigation }) {
             )
           )}
 
-          {/* TAB 2: NEARBY BUYER DEMAND / REQUIREMENTS */}
+          {/* TAB 3: NEARBY BUYER DEMAND / REQUIREMENTS */}
           {tab === 'demand' && (
             requirements.length === 0 ? (
               <View style={[styles.card, SHADOW, { alignItems: 'center', paddingVertical: 24 }]}>
                 <Text style={{ fontSize: 28 }}>📋</Text>
-                <Text style={{ fontWeight: '800', color: COLORS.text, marginTop: 6 }}>No open requirements within {radius} km</Text>
+                <Text style={{ fontWeight: '800', color: COLORS.text, marginTop: 6 }}>No active buyer demand within {radius} km</Text>
                 <TouchableOpacity style={[styles.btnGreen, { marginTop: 10, paddingHorizontal: 16 }]} onPress={() => setRadius(0)}>
                   <Text style={styles.btnText}>Show All Tamil Nadu Demand</Text>
                 </TouchableOpacity>
               </View>
             ) : (
-              requirements.map((req) => (
-                <View key={req.id} style={[styles.card, SHADOW]}>
-                  <View style={styles.rowBetween}>
-                    <Text style={styles.cardTitle}>🌱 {req.crop_name} ({req.quantity_needed || req.quantity} kg)</Text>
-                    <View style={styles.distBadge}>
-                      <Text style={styles.distText}>📍 {req.distance_km} km</Text>
-                    </View>
-                  </View>
-                  <Text style={styles.meta}>
-                    🛒 {req.buyer_name} ({req.buyer_type || 'Buyer'}) • 📍 {req.delivery_location || req.district}
-                  </Text>
-                  <Text style={styles.meta}>
-                    💰 Target: ₹{req.max_price_per_kg || req.expected_price || '--'}/kg • 🚚 {req.transit_text}
-                  </Text>
-                  <View style={styles.actions}>
-                    <TouchableOpacity style={[styles.btnGreen, { flex: 1 }]} onPress={() => navigation.navigate('FarmerOffers')}>
-                      <Text style={styles.btnText}>💼 Send Quote / Offer</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={styles.btnBlue}
-                      onPress={() => navigation.navigate('Chat', { recipientId: req.buyer_id, recipientName: req.buyer_name, mode: 'direct' })}
-                    >
-                      <Text style={styles.btnText}>💬 Chat</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              ))
-            )
-          )}
-
-          {/* TAB 3: NEARBY LOCAL PRODUCTS (MY LOTS + LOCAL MARKET BENCHMARK) */}
-          {tab === 'products' && (
-            products.length === 0 ? (
-              <View style={[styles.card, SHADOW, { alignItems: 'center', paddingVertical: 24 }]}>
-                <Text style={{ fontSize: 28 }}>🌾</Text>
-                <Text style={{ fontWeight: '800', color: COLORS.text, marginTop: 6 }}>No local produce found within {radius} km</Text>
-                <TouchableOpacity style={[styles.btnGreen, { marginTop: 10, paddingHorizontal: 16 }]} onPress={() => setRadius(0)}>
-                  <Text style={styles.btnText}>View All Tamil Nadu Products</Text>
-                </TouchableOpacity>
-              </View>
-            ) : (
-              products.map((p) => {
-                const imgUri = resolveImageUrl(p.photo_url || p.photo);
+              requirements.map((req) => {
+                const distLabel = req.distance_km === 0 ? 'Same Hub' : `${req.distance_km} km`;
                 return (
-                  <View key={p.id} style={[styles.card, SHADOW, p.is_mine && { borderColor: COLORS.primary, backgroundColor: '#f0fdf4' }]}>
-                    <View style={{ flexDirection: 'row', gap: 12 }}>
-                      {!!imgUri && <Image source={{ uri: imgUri }} style={styles.thumb} />}
-                      <View style={{ flex: 1 }}>
-                        <View style={styles.rowBetween}>
-                          <Text style={styles.cardTitle} numberOfLines={1}>{p.crop_name}</Text>
-                          <View style={styles.distBadge}>
-                            <Text style={styles.distText}>📍 {p.distance_km} km</Text>
-                          </View>
-                        </View>
-                        <Text style={styles.meta}>
-                          {p.is_mine ? '⭐ Your Farm Lot' : `👨‍🌾 ${p.farmer_name}`} • {p.district}
-                        </Text>
-                        <Text style={styles.price}>
-                          ₹{Number(p.price_per_unit || 0).toFixed(0)}/{p.unit || 'kg'}{' '}
-                          <Text style={styles.meta}>• {p.quantity} {p.unit || 'kg'}</Text>
-                        </Text>
+                  <View key={req.id} style={[styles.card, SHADOW]}>
+                    <View style={styles.rowBetween}>
+                      <Text style={styles.cardTitle}>
+                        🌱 {req.crop_name} ({req.required_quantity || req.quantity || '--'} {req.unit || 'kg'})
+                      </Text>
+                      <View style={styles.distBadge}>
+                        <Text style={styles.distText}>📍 {distLabel}</Text>
                       </View>
                     </View>
+                    <Text style={styles.meta}>
+                      🛒 {req.buyer_name} ({req.business_type || 'Buyer'}) • 📍 {req.village_town ? `${req.village_town}, ` : ''}{req.district}
+                    </Text>
+                    <Text style={styles.meta}>
+                      💰 Target: {req.target_price ? `₹${req.target_price}/${req.unit || 'kg'}` : 'Market Rate'} • 🚚 {req.transit_text}
+                    </Text>
                     <View style={styles.actions}>
-                      <TouchableOpacity
-                        style={[styles.btnGreen, { flex: 1 }]}
-                        onPress={() => setMeetItem(p)}
-                      >
-                        <Text style={styles.btnText}>🤝 Invite Buyer Direct Meet</Text>
+                      <TouchableOpacity style={[styles.btnGreen, { flex: 1 }]} onPress={() => navigation.navigate('FarmerOffers')}>
+                        <Text style={styles.btnText}>💼 Send Quote / Offer</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={styles.btnBlue}
-                        onPress={() => navigation.navigate('ProductDetail', { listingId: p.id, initialItem: p })}
+                        onPress={() => navigation.navigate('Chat', { recipientId: req.buyer_id, recipientName: req.buyer_name, mode: 'direct' })}
                       >
-                        <Text style={styles.btnText}>View</Text>
+                        <Text style={styles.btnText}>💬 Chat</Text>
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -317,7 +358,7 @@ export default function NearbySellerScreen({ navigation }) {
       <ScheduleMeetingModal
         visible={Boolean(meetItem)}
         item={meetItem}
-        isRescueProduct={false}
+        isRescueProduct={meetItem?._source === 'rescue'}
         onClose={() => setMeetItem(null)}
         navigation={navigation}
       />
@@ -341,6 +382,8 @@ const styles = StyleSheet.create({
   radChip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#93c5fd' },
   radChipActive: { backgroundColor: COLORS.buyerBlue, borderColor: COLORS.buyerBlue },
   radChipText: { fontSize: 10.5, fontWeight: '800', color: '#0369a1' },
+  subChip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1' },
+  subChipText: { fontSize: 10.5, fontWeight: '800', color: COLORS.textSecondary },
   tabRow: { flexDirection: 'row', gap: 6, marginTop: 10 },
   tabBtn: { flex: 1, paddingVertical: 9, borderRadius: 10, backgroundColor: '#f1f5f9', alignItems: 'center' },
   tabBtnActive: { backgroundColor: COLORS.primaryDeep },
@@ -358,8 +401,10 @@ const styles = StyleSheet.create({
   needText: { fontSize: 10, fontWeight: '800', color: '#0369a1' },
   ordBadge: { backgroundColor: COLORS.warningSoft, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
   ordText: { fontSize: 10, fontWeight: '800', color: '#b45309' },
+  urgentBadge: { backgroundColor: COLORS.urgentSoft, borderWidth: 1, borderColor: COLORS.urgentBorder, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 999 },
+  urgentText: { fontSize: 9.5, fontWeight: '900', color: COLORS.urgent },
   thumb: { width: 72, height: 72, borderRadius: 10, backgroundColor: '#f1f5f9' },
-  price: { fontSize: 14.5, fontWeight: '900', color: COLORS.primaryDeep, marginTop: 4 },
+  price: { fontSize: 14.5, fontWeight: '900', color: COLORS.primaryDeep },
   actions: { flexDirection: 'row', gap: 8, marginTop: 10 },
   btnGreen: { backgroundColor: COLORS.primary, paddingVertical: 9, paddingHorizontal: 12, borderRadius: 9, alignItems: 'center' },
   btnBlue: { backgroundColor: COLORS.buyerBlue, paddingVertical: 9, paddingHorizontal: 12, borderRadius: 9, alignItems: 'center' },

@@ -732,6 +732,14 @@ def browse_listings():
     urgency = request.args.get('urgency', '').strip()  # 'urgent_only'
     status_filter = request.args.get('status', 'Available').strip()
     sort_by = request.args.get('sort', 'urgent').strip()
+    radius_km_str = request.args.get('radius_km', '').strip()
+    try:
+        radius_km = float(radius_km_str) if radius_km_str else 0.0
+    except (ValueError, TypeError):
+        radius_km = 0.0
+
+    min_p_val, max_p_val = _parse_range_pair(min_price, max_price)
+    min_q_val, max_q_val = _parse_range_pair(min_qty, max_qty)
 
     # Base query
     query = "SELECT * FROM listings WHERE 1=1"
@@ -755,15 +763,27 @@ def browse_listings():
         search_param = f"%{search_q}%"
         params.extend([search_param] * 6)
 
-    # Category filter
+    # Category filter (case-insensitive)
     if category:
-        query += " AND category = ?"
+        query += " AND LOWER(category) = LOWER(?)"
         params.append(category)
 
-    # District filter
-    if district:
-        query += " AND district = ?"
-        params.append(district)
+    # District filter: when radius_km > 0, use Haversine radius around that district instead of exact-only district match!
+    if district and radius_km <= 0:
+        _, _, canon_dist = get_coordinates_for_location('', district)
+        d_low = district.lower()
+        c_low = canon_dist.lower()
+        alias_pats = {f"%{d_low}%", f"%{c_low}%"}
+        if c_low == 'tiruppur':
+            alias_pats.add('%tirupur%')
+        elif c_low == 'viluppuram':
+            alias_pats.add('%villupuram%')
+        elif c_low == 'tiruchirappalli':
+            alias_pats.add('%trichy%')
+        or_clauses = " OR ".join(["LOWER(district) LIKE ? OR LOWER(village_town) LIKE ?" for _ in alias_pats])
+        query += f" AND ({or_clauses})"
+        for pat in alias_pats:
+            params.extend([pat, pat])
 
     # Village filter
     if village:
@@ -771,34 +791,22 @@ def browse_listings():
         params.append(f"%{village}%")
 
     # Price filters
-    if min_price:
-        try:
-            query += " AND price_per_unit >= ?"
-            params.append(float(min_price))
-        except ValueError:
-            pass
+    if min_p_val is not None:
+        query += " AND price_per_unit >= ?"
+        params.append(min_p_val)
 
-    if max_price:
-        try:
-            query += " AND price_per_unit <= ?"
-            params.append(float(max_price))
-        except ValueError:
-            pass
+    if max_p_val is not None:
+        query += " AND price_per_unit <= ?"
+        params.append(max_p_val)
 
     # Quantity filters
-    if min_qty:
-        try:
-            query += " AND quantity >= ?"
-            params.append(float(min_qty))
-        except ValueError:
-            pass
+    if min_q_val is not None:
+        query += " AND quantity >= ?"
+        params.append(min_q_val)
 
-    if max_qty:
-        try:
-            query += " AND quantity <= ?"
-            params.append(float(max_qty))
-        except ValueError:
-            pass
+    if max_q_val is not None:
+        query += " AND quantity <= ?"
+        params.append(max_q_val)
 
     # Urgency filter: listings unsold >= 3 days or marked urgent
     if urgency == 'urgent_only':
@@ -825,7 +833,24 @@ def browse_listings():
         query += " ORDER BY created_at DESC"
 
     cursor.execute(query, params)
-    listings = cursor.fetchall()
+    raw_listings = [dict(r) for r in cursor.fetchall()]
+
+    # Compute real Haversine distance from selected district or logged-in user's district
+    center_dist_input = district or (g.user.get('district') if g.user else '') or 'Coimbatore'
+    c_lat, c_lng, nearby_center_name = get_coordinates_for_location('', center_dist_input)
+    listings = []
+    for item in raw_listings:
+        p_lat, p_lng, _ = get_coordinates_for_location(item.get('village_town') or '', item.get('district') or '')
+        dist_info = calculate_haversine_distance(c_lat, c_lng, p_lat, p_lng)
+        dkm = float(dist_info.get('distance_km', 0))
+        item['distance_km'] = dkm
+        item['transit_text'] = dist_info.get('transit_text', 'Same locality')
+        if radius_km > 0 and dkm > radius_km:
+            continue
+        listings.append(item)
+
+    if sort_by == 'nearest' or radius_km > 0:
+        listings.sort(key=lambda x: (x.get('distance_km', 9999), 0 if x.get('urgency_level') == 'Urgent Sale' else 1))
 
     # Dedicated Rescue section listings (urgent / needs attention)
     cursor.execute("""
@@ -865,6 +890,8 @@ def browse_listings():
         urgency=urgency,
         status_filter=status_filter,
         sort_by=sort_by,
+        radius_km_str=radius_km_str,
+        nearby_center_name=nearby_center_name,
         total_available=total_available,
         total_urgent=total_urgent
     )
@@ -7881,17 +7908,150 @@ def api_mobile_farmer_verification():
     return jsonify({'success': True, 'message': msg, 'verification': latest_v}), 201
 
 
+def _merge_nearby_products(cursor, c_lat, c_lng, radius_km, search_q='', category_q='', urgent_only=False, sort_by='nearest', my_farmer_id=None):
+    """Collect BOTH listings AND rescue_products, compute real Haversine distance & transit time, deduplicate, and filter."""
+    base = _mobile_base_url()
+    merged = []
+    seen_keys = set()
+
+    # 1. Active Produce Listings (regular + urgent)
+    cursor.execute("""
+        SELECT l.*, COALESCE(u.is_verified_seller, 0) AS is_verified_seller,
+               u.seller_auth_id, COALESCE(u.seller_rating, 4.8) AS seller_rating
+        FROM listings l
+        LEFT JOIN users u ON l.farmer_id = u.id
+        WHERE l.status = 'Available' AND l.quantity > 0
+        ORDER BY l.created_at DESC
+        LIMIT 150
+    """)
+    for row in cursor.fetchall():
+        item = _serialize_mobile_listing(row)
+        item['_source'] = 'listing'
+        item['is_verified_seller'] = bool(row['is_verified_seller'])
+        item['seller_auth_id'] = row['seller_auth_id']
+        item['is_mine'] = bool(my_farmer_id and item.get('farmer_id') == my_farmer_id)
+        item['is_urgent'] = (item.get('urgency_level') == 'Urgent Sale')
+        p_lat, p_lng, resolved_d = get_coordinates_for_location(item.get('village_town') or '', item.get('district') or '')
+        dist_info = calculate_haversine_distance(c_lat, c_lng, p_lat, p_lng)
+        dkm = float(dist_info.get('distance_km', 0))
+        item['distance_km'] = dkm
+        item['transit_text'] = dist_info.get('transit_text', 'Same locality')
+        item['resolved_district'] = resolved_d
+        item['lat'] = p_lat
+        item['lng'] = p_lng
+        dedup_key = f"{item.get('farmer_id') or 0}::{(item.get('crop_name') or '').strip().lower()}"
+        seen_keys.add(dedup_key)
+        merged.append(item)
+
+    # 2. Active Rescue Market Products (not already represented in listings)
+    cursor.execute("""
+        SELECT rp.*, COALESCE(u.is_verified_seller, 0) AS is_verified_seller,
+               u.seller_auth_id, COALESCE(u.seller_rating, 4.8) AS seller_rating
+        FROM rescue_products rp
+        LEFT JOIN users u ON rp.farmer_id = u.id
+        WHERE rp.status IN ('Available', 'Partially Reserved') AND rp.quantity > 0
+        ORDER BY rp.created_at DESC
+        LIMIT 150
+    """)
+    for row in cursor.fetchall():
+        rp = dict(row)
+        dedup_key = f"{rp.get('farmer_id') or 0}::{(rp.get('product_name') or '').strip().lower()}"
+        if dedup_key in seen_keys:
+            continue
+        seen_keys.add(dedup_key)
+        photo_file = rp.get('photo') or resolve_crop_photo(rp.get('product_name', ''), rp.get('category', ''))
+        photo_url = photo_file if str(photo_file).startswith(('http://', 'https://')) else f"{base}/static/uploads/{photo_file}"
+        p_lat, p_lng, resolved_d = get_coordinates_for_location(rp.get('farm_location') or '', rp.get('district') or '')
+        dist_info = calculate_haversine_distance(c_lat, c_lng, p_lat, p_lng)
+        dkm = float(dist_info.get('distance_km', 0))
+        merged.append({
+            'id': rp['id'],
+            '_source': 'rescue',
+            'farmer_id': rp.get('farmer_id'),
+            'farmer_name': rp.get('farmer_name') or 'Verified Farmer',
+            'crop_name': rp.get('product_name'),
+            'product_name': rp.get('product_name'),
+            'category': rp.get('category') or 'Vegetables',
+            'quantity': rp.get('quantity'),
+            'available_quantity': rp.get('quantity'),
+            'unit': rp.get('unit') or 'kg',
+            'price_per_unit': float(rp.get('rescue_price') or 0),
+            'rescue_price': float(rp.get('rescue_price') or 0),
+            'original_price': float(rp.get('original_price') or 0),
+            'district': rp.get('district') or resolved_d,
+            'village_town': rp.get('farm_location') or rp.get('district') or resolved_d,
+            'farm_location': rp.get('farm_location') or rp.get('district') or resolved_d,
+            'urgency_level': 'Urgent Sale',
+            'is_urgent': True,
+            'photo': photo_file,
+            'photo_url': photo_url,
+            'is_verified_seller': bool(rp.get('is_verified_seller')),
+            'seller_auth_id': rp.get('seller_auth_id'),
+            'seller_rating': float(rp.get('seller_rating') or 4.8),
+            'is_mine': bool(my_farmer_id and rp.get('farmer_id') == my_farmer_id),
+            'distance_km': dkm,
+            'transit_text': dist_info.get('transit_text', 'Same locality'),
+            'resolved_district': resolved_d,
+            'lat': p_lat,
+            'lng': p_lng,
+        })
+
+    # Apply radius, category, urgent, and search filters
+    out = []
+    cat_l = (category_q or '').strip().lower()
+    q_l = (search_q or '').strip().lower()
+    for item in merged:
+        if radius_km > 0 and item['distance_km'] > radius_km:
+            continue
+        if urgent_only and not item.get('is_urgent'):
+            continue
+        if cat_l and cat_l != 'all':
+            ic = str(item.get('category') or '').strip().lower()
+            if cat_l in ('vegetables', 'fresh vegetables'):
+                if ic not in ('vegetables', 'leafy vegetables', 'fresh vegetables'):
+                    continue
+            elif cat_l in ('fruits', 'fresh fruits'):
+                if ic not in ('fruits', 'fresh fruits'):
+                    continue
+            elif cat_l in ('grains', 'grains & pulses'):
+                if ic not in ('grains', 'grains & pulses'):
+                    continue
+            elif cat_l == 'other':
+                if ic in ('vegetables', 'leafy vegetables', 'fresh vegetables', 'fruits', 'fresh fruits'):
+                    continue
+            elif ic != cat_l:
+                continue
+        if q_l:
+            hay = f"{item.get('crop_name','')} {item.get('farmer_name','')} {item.get('district','')} {item.get('village_town','')} {item.get('category','')}".lower()
+            if q_l not in hay:
+                continue
+        out.append(item)
+
+    if sort_by == 'price_low':
+        out.sort(key=lambda x: (float(x.get('price_per_unit') or 0), x['distance_km']))
+    elif sort_by == 'urgent':
+        out.sort(key=lambda x: (0 if x.get('is_urgent') else 1, x['distance_km']))
+    elif sort_by == 'mine_first':
+        out.sort(key=lambda x: (0 if x.get('is_mine') else 1, x['distance_km']))
+    else:
+        out.sort(key=lambda x: (x['distance_km'], 0 if x.get('is_urgent') else 1))
+    return out
+
+
 @app.route('/api/mobile/nearby/buyer', methods=['GET'])
 def api_mobile_nearby_buyer():
-    """Return Nearby Farmers & Produce/Urgent Rescue Products sorted by Haversine distance for Buyers."""
+    """Return Nearby Farmers & ALL Produce/Rescue Products sorted by accurate Haversine distance for Buyers."""
     if not g.user:
         return jsonify({'success': False, 'error': 'Authentication required'}), 401
 
     district_param = (request.args.get('district') or '').strip()
     search_q = (request.args.get('search') or '').strip().lower()
-    category_q = (request.args.get('category') or '').strip().lower()
+    category_q = (request.args.get('category') or '').strip()
+    urgent_only = (request.args.get('urgent_only') or '').strip().lower() in ('1', 'true', 'yes')
+    sort_by = (request.args.get('sort') or 'nearest').strip().lower()
+    raw_rad = request.args.get('radius_km')
     try:
-        radius_km = float(request.args.get('radius_km') or 150)
+        radius_km = 150.0 if raw_rad in (None, '') else float(raw_rad)
     except (ValueError, TypeError):
         radius_km = 150.0
     try:
@@ -7900,20 +8060,25 @@ def api_mobile_nearby_buyer():
     except (ValueError, TypeError):
         lat_param, lng_param = None, None
 
-    center_district = district_param or g.user.get('district') or 'Coimbatore'
+    # Use explicit selected district cleanly without user's home location overriding it
     if lat_param is not None and lng_param is not None:
-        c_lat, c_lng, resolved_hub = lat_param, lng_param, center_district
+        c_lat, c_lng, resolved_hub = lat_param, lng_param, (district_param or g.user.get('district') or 'GPS Location')
+    elif district_param:
+        c_lat, c_lng, resolved_hub = get_coordinates_for_location('', district_param)
     else:
-        c_lat, c_lng, resolved_hub = get_coordinates_for_location(g.user.get('location') or '', center_district)
+        c_lat, c_lng, resolved_hub = get_coordinates_for_location(g.user.get('location') or '', g.user.get('district') or 'Coimbatore')
 
     conn = get_db()
     cursor = conn.cursor()
 
-    # 1. Fetch active farmers with listing counts & ratings
+    # 1. Fetch active farmers with combined listings + rescue_products counts & ratings
     cursor.execute("""
         SELECT u.id, u.name, u.phone, u.email, u.location, u.district,
                u.is_verified_seller, u.verification_status, u.seller_auth_id,
-               (SELECT COUNT(*) FROM listings l WHERE l.farmer_id = u.id AND l.status = 'Available') AS active_lots,
+               (
+                   (SELECT COUNT(*) FROM listings l WHERE l.farmer_id = u.id AND l.status = 'Available') +
+                   (SELECT COUNT(*) FROM rescue_products rp WHERE rp.farmer_id = u.id AND rp.status IN ('Available', 'Partially Reserved'))
+               ) AS active_lots,
                (SELECT COUNT(*) FROM listings l WHERE l.farmer_id = u.id AND l.status = 'Available' AND l.urgency_level = 'Urgent Sale') AS urgent_lots,
                (SELECT COALESCE(AVG(br.rating), 4.8) FROM buyer_reviews br WHERE br.farmer_id = u.id) AS avg_rating,
                (SELECT COUNT(*) FROM buyer_reviews br WHERE br.farmer_id = u.id) AS review_count,
@@ -7925,15 +8090,35 @@ def api_mobile_nearby_buyer():
         FROM users u
         WHERE u.role = 'farmer' AND u.is_active = 1
     """)
+    # Pre-index each farmer's closest active product location so farmers selling in a district always appear nearby
+    products_all_for_center = _merge_nearby_products(
+        cursor, c_lat, c_lng, 0,
+        search_q='', category_q='', urgent_only=False, sort_by='nearest'
+    )
+    farmer_closest_prod = {}
+    for p in products_all_for_center:
+        fid = p.get('farmer_id')
+        if fid and fid not in farmer_closest_prod:
+            farmer_closest_prod[fid] = p
+
     farmers = []
     for row in cursor.fetchall():
         f = dict(row)
         f_lat = f.get('farm_lat')
         f_lng = f.get('farm_lng')
         if f_lat is None or f_lng is None:
-            f_lat, f_lng, _ = get_coordinates_for_location(f.get('location') or '', f.get('district') or 'Coimbatore')
+            f_lat, f_lng, f_hub = get_coordinates_for_location(f.get('location') or '', f.get('district') or '')
+            if not f.get('district'):
+                f['district'] = f_hub
         dist_info = calculate_haversine_distance(c_lat, c_lng, f_lat, f_lng)
         dkm = float(dist_info.get('distance_km', 0))
+        # If the farmer has an active listing closer to the searched district, use that farm-lot distance
+        cp = farmer_closest_prod.get(f['id'])
+        if cp and cp['distance_km'] < dkm:
+            dkm = cp['distance_km']
+            dist_info = {'distance_km': dkm, 'transit_text': cp['transit_text']}
+            f_lat, f_lng = cp['lat'], cp['lng']
+            f['district'] = cp.get('district') or f.get('district')
         if radius_km > 0 and dkm > radius_km:
             continue
         if search_q:
@@ -7949,57 +8134,37 @@ def api_mobile_nearby_buyer():
         farmers.append(f)
     farmers.sort(key=lambda x: (x['distance_km'], -(1 if x.get('is_verified_seller') else 0), -int(x.get('active_lots') or 0)))
 
-    # 2. Fetch available listings + farmer verification metadata sorted by distance
-    cursor.execute("""
-        SELECT l.*, u.is_verified_seller, u.seller_auth_id
-        FROM listings l
-        LEFT JOIN users u ON l.farmer_id = u.id
-        WHERE l.status = 'Available'
-        ORDER BY l.created_at DESC
-        LIMIT 120
-    """)
-    products = []
-    for row in cursor.fetchall():
-        item = _serialize_mobile_listing(row)
-        item['is_verified_seller'] = bool(row['is_verified_seller']) if 'is_verified_seller' in row.keys() else False
-        item['seller_auth_id'] = row['seller_auth_id'] if 'seller_auth_id' in row.keys() else None
-        p_lat, p_lng, _ = get_coordinates_for_location(item.get('village_town') or '', item.get('district') or 'Coimbatore')
-        dist_info = calculate_haversine_distance(c_lat, c_lng, p_lat, p_lng)
-        dkm = float(dist_info.get('distance_km', 0))
-        if radius_km > 0 and dkm > radius_km:
-            continue
-        if category_q and category_q != 'all' and (item.get('category') or '').lower() != category_q:
-            continue
-        if search_q:
-            hay = f"{item.get('crop_name','')} {item.get('farmer_name','')} {item.get('district','')} {item.get('village_town','')}".lower()
-            if search_q not in hay:
-                continue
-        item['distance_km'] = dkm
-        item['transit_text'] = dist_info.get('transit_text', 'Same locality')
-        products.append(item)
-    products.sort(key=lambda x: (x['distance_km'], 0 if x.get('urgency_level') == 'Urgent Sale' else 1))
+    # 2. Merged Nearby Products (listings + rescue_products) sorted by distance
+    products = _merge_nearby_products(
+        cursor, c_lat, c_lng, radius_km,
+        search_q=search_q, category_q=category_q, urgent_only=urgent_only, sort_by=sort_by
+    )
     conn.close()
 
     return jsonify({
         'success': True,
         'center': {'district': resolved_hub, 'lat': c_lat, 'lng': c_lng},
         'radius_km': radius_km,
-        'farmers': farmers[:50],
-        'products': products[:60],
+        'farmers': farmers[:60],
+        'products': products[:80],
         'districts': sorted(list(TN_DISTRICT_COORDINATES.keys())),
     }), 200
 
 
 @app.route('/api/mobile/nearby/seller', methods=['GET'])
 def api_mobile_nearby_seller():
-    """Return Nearby Buyers, Open Buyer Requirements, and Local Market Products sorted by distance for Farmers/Sellers."""
+    """Return Nearby Buyers, Active Buyer Requirements, and ALL Local Products sorted by distance for Farmers/Sellers."""
     if not g.user:
         return jsonify({'success': False, 'error': 'Authentication required'}), 401
 
     district_param = (request.args.get('district') or '').strip()
     search_q = (request.args.get('search') or '').strip().lower()
+    category_q = (request.args.get('category') or '').strip()
+    only_mine = (request.args.get('only_mine') or '').strip().lower() in ('1', 'true', 'yes')
+    sort_by = (request.args.get('sort') or 'mine_first').strip().lower()
+    raw_rad = request.args.get('radius_km')
     try:
-        radius_km = float(request.args.get('radius_km') or 150)
+        radius_km = 150.0 if raw_rad in (None, '') else float(raw_rad)
     except (ValueError, TypeError):
         radius_km = 150.0
     try:
@@ -8008,19 +8173,26 @@ def api_mobile_nearby_seller():
     except (ValueError, TypeError):
         lat_param, lng_param = None, None
 
-    center_district = district_param or g.user.get('district') or 'Coimbatore'
+    # Use explicit selected district cleanly without user's home location overriding it
     if lat_param is not None and lng_param is not None:
-        c_lat, c_lng, resolved_hub = lat_param, lng_param, center_district
+        c_lat, c_lng, resolved_hub = lat_param, lng_param, (district_param or g.user.get('district') or 'GPS Location')
+    elif district_param:
+        c_lat, c_lng, resolved_hub = get_coordinates_for_location('', district_param)
     else:
-        c_lat, c_lng, resolved_hub = get_coordinates_for_location(g.user.get('location') or '', center_district)
+        c_lat, c_lng, resolved_hub = get_coordinates_for_location(g.user.get('location') or '', g.user.get('district') or 'Coimbatore')
 
     conn = get_db()
     cursor = conn.cursor()
 
-    # 1. Nearby Buyers sorted by distance
+    # 1. Nearby Buyers sorted by distance (with Active + Open requirement counts)
     cursor.execute("""
-        SELECT u.id, u.name, u.phone, u.email, u.location, u.district, u.user_type,
-               (SELECT COUNT(*) FROM buyer_requirements br WHERE br.buyer_id = u.id AND br.status = 'Open') AS open_needs,
+        SELECT u.id, u.name, u.phone, u.email, u.location, u.district,
+               COALESCE(
+                   NULLIF(TRIM(u.user_type), ''),
+                   (SELECT br.business_type FROM buyer_requirements br WHERE br.buyer_id = u.id ORDER BY br.id DESC LIMIT 1),
+                   'Procurement Buyer'
+               ) AS user_type,
+               (SELECT COUNT(*) FROM buyer_requirements br WHERE br.buyer_id = u.id AND br.status IN ('Active', 'Open')) AS open_needs,
                (SELECT COUNT(*) FROM enquiries e WHERE e.buyer_id = u.id) AS total_orders
         FROM users u
         WHERE u.role = 'buyer' AND u.is_active = 1
@@ -8028,7 +8200,9 @@ def api_mobile_nearby_seller():
     buyers = []
     for row in cursor.fetchall():
         b = dict(row)
-        b_lat, b_lng, _ = get_coordinates_for_location(b.get('location') or '', b.get('district') or 'Coimbatore')
+        b_lat, b_lng, b_hub = get_coordinates_for_location(b.get('location') or '', b.get('district') or '')
+        if not b.get('district'):
+            b['district'] = b_hub
         dist_info = calculate_haversine_distance(c_lat, c_lng, b_lat, b_lng)
         dkm = float(dist_info.get('distance_km', 0))
         if radius_km > 0 and dkm > radius_km:
@@ -8041,12 +8215,14 @@ def api_mobile_nearby_seller():
         b['transit_text'] = dist_info.get('transit_text', 'Same locality')
         b['lat'] = b_lat
         b['lng'] = b_lng
+        b['user_type'] = normalize_buyer_type(b.get('user_type')) or b.get('user_type')
         buyers.append(b)
     buyers.sort(key=lambda x: (x['distance_km'], -int(x.get('open_needs') or 0), -int(x.get('total_orders') or 0)))
 
-    # 2. Nearby Open Buyer Requirements (Direct Local Demand)
+    # 2. Nearby Active Buyer Requirements (Direct Local Demand)
     cursor.execute("""
-        SELECT br.*, u.name AS buyer_name, u.phone AS buyer_phone, u.district AS buyer_district, u.user_type AS buyer_type
+        SELECT br.*, u.name AS registered_buyer_name, u.phone AS buyer_phone,
+               u.district AS buyer_district, u.user_type AS buyer_type
         FROM buyer_requirements br
         LEFT JOIN users u ON br.buyer_id = u.id
         WHERE br.status IN ('Active', 'Open')
@@ -8056,57 +8232,40 @@ def api_mobile_nearby_seller():
     requirements = []
     for row in cursor.fetchall():
         req = dict(row)
-        r_dist = req.get('district') or req.get('buyer_district') or 'Coimbatore'
-        r_lat, r_lng, _ = get_coordinates_for_location(req.get('delivery_location') or '', r_dist)
+        r_dist = req.get('district') or req.get('buyer_district') or ''
+        r_town = req.get('village_town') or ''
+        r_lat, r_lng, _ = get_coordinates_for_location(r_town, r_dist)
         dist_info = calculate_haversine_distance(c_lat, c_lng, r_lat, r_lng)
         dkm = float(dist_info.get('distance_km', 0))
         if radius_km > 0 and dkm > radius_km:
             continue
         if search_q:
-            hay = f"{req.get('crop_name','')} {req.get('buyer_name','')} {r_dist} {req.get('delivery_location','')}".lower()
+            hay = f"{req.get('crop_name','')} {req.get('buyer_name','')} {req.get('registered_buyer_name','')} {r_dist} {r_town}".lower()
             if search_q not in hay:
                 continue
+        req['buyer_name'] = req.get('buyer_name') or req.get('registered_buyer_name') or 'Buyer'
+        req['business_type'] = normalize_buyer_type(req.get('business_type') or req.get('buyer_type')) or 'Commercial Buyer'
         req['distance_km'] = dkm
         req['transit_text'] = dist_info.get('transit_text', 'Same locality')
         requirements.append(req)
     requirements.sort(key=lambda x: x['distance_km'])
 
-    # 3. Nearby Local Market Products (Farmer's own + nearby farm listings for benchmarking & direct meetings)
-    cursor.execute("""
-        SELECT l.*, u.is_verified_seller, u.seller_auth_id
-        FROM listings l
-        LEFT JOIN users u ON l.farmer_id = u.id
-        WHERE l.status = 'Available'
-        ORDER BY l.created_at DESC
-        LIMIT 100
-    """)
-    products = []
-    for row in cursor.fetchall():
-        item = _serialize_mobile_listing(row)
-        item['is_verified_seller'] = bool(row['is_verified_seller']) if 'is_verified_seller' in row.keys() else False
-        item['is_mine'] = (item.get('farmer_id') == g.user['id'])
-        p_lat, p_lng, _ = get_coordinates_for_location(item.get('village_town') or '', item.get('district') or 'Coimbatore')
-        dist_info = calculate_haversine_distance(c_lat, c_lng, p_lat, p_lng)
-        dkm = float(dist_info.get('distance_km', 0))
-        if radius_km > 0 and dkm > radius_km:
-            continue
-        if search_q:
-            hay = f"{item.get('crop_name','')} {item.get('farmer_name','')} {item.get('district','')} {item.get('village_town','')}".lower()
-            if search_q not in hay:
-                continue
-        item['distance_km'] = dkm
-        item['transit_text'] = dist_info.get('transit_text', 'Same locality')
-        products.append(item)
-    products.sort(key=lambda x: (0 if x.get('is_mine') else 1, x['distance_km']))
+    # 3. Merged Nearby Local Market Products (listings + rescue_products, farmer's own + local market)
+    products = _merge_nearby_products(
+        cursor, c_lat, c_lng, radius_km,
+        search_q=search_q, category_q=category_q, sort_by=sort_by, my_farmer_id=g.user['id']
+    )
+    if only_mine:
+        products = [p for p in products if p.get('is_mine')]
     conn.close()
 
     return jsonify({
         'success': True,
         'center': {'district': resolved_hub, 'lat': c_lat, 'lng': c_lng},
         'radius_km': radius_km,
-        'buyers': buyers[:50],
-        'requirements': requirements[:50],
-        'products': products[:60],
+        'buyers': buyers[:60],
+        'requirements': requirements[:60],
+        'products': products[:80],
         'districts': sorted(list(TN_DISTRICT_COORDINATES.keys())),
     }), 200
 

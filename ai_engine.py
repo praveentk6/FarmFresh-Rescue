@@ -53,38 +53,99 @@ TN_DISTRICT_COORDINATES = {
 }
 
 def get_coordinates_for_location(location_name, district=None):
-    """Resolve latitude and longitude for a Tamil Nadu district or town."""
+    """Resolve accurate latitude and longitude for any Tamil Nadu district, alternate spelling, or agri town."""
     clean_dist = (district or "").strip()
     clean_loc = (location_name or "").strip()
+    dist_l = clean_dist.lower()
+    loc_l = clean_loc.lower()
 
-    # Direct match on district
-    for dist_key, coords in TN_DISTRICT_COORDINATES.items():
-        if dist_key.lower() == clean_dist.lower() or dist_key.lower() in clean_loc.lower():
-            return coords['lat'], coords['lng'], dist_key
-
-    # Specific agricultural hub keywords
+    # Alternate spellings & major agricultural towns -> canonical TN district
     hub_keywords = {
+        'tirupur': 'Tiruppur',
+        'tiruppur': 'Tiruppur',
+        'villupuram': 'Viluppuram',
+        'viluppuram': 'Viluppuram',
+        'the nilgiris': 'Nilgiris',
+        'nilgiris': 'Nilgiris',
+        'trichy': 'Tiruchirappalli',
+        'trichirappalli': 'Tiruchirappalli',
+        'tiruchirappalli': 'Tiruchirappalli',
+        'tuticorin': 'Thoothukudi',
+        'nagercoil': 'Kanyakumari',
         'ottanchathiram': 'Dindigul',
+        'oddanchatram': 'Dindigul',
+        'palani': 'Dindigul',
+        'kodaikanal': 'Dindigul',
         'rayakottai': 'Krishnagiri',
+        'hosur': 'Krishnagiri',
         'ooty': 'Nilgiris',
+        'udhagamandalam': 'Nilgiris',
+        'coonoor': 'Nilgiris',
         'ketti': 'Nilgiris',
+        'kotagiri': 'Nilgiris',
         'pollachi': 'Coimbatore',
         'anamalai': 'Coimbatore',
+        'mettupalayam': 'Coimbatore',
+        'kinathukadavu': 'Coimbatore',
+        'sulur': 'Coimbatore',
+        'saibaba colony': 'Coimbatore',
         'perundurai': 'Erode',
+        'gobichettipalayam': 'Erode',
+        'sathyamangalam': 'Erode',
+        'bhavani': 'Erode',
+        'avinashi': 'Tiruppur',
+        'udumalpet': 'Tiruppur',
+        'dharapuram': 'Tiruppur',
+        'kangeyam': 'Tiruppur',
+        'palladam': 'Tiruppur',
         'koyambedu': 'Chennai',
         'mattuthavani': 'Madurai',
-        'saibaba colony': 'Coimbatore',
+        'melur': 'Madurai',
+        'usilampatti': 'Madurai',
         'cumbum': 'Theni',
-        'shevapet': 'Salem'
+        'bodinayakanur': 'Theni',
+        'periyakulam': 'Theni',
+        'shevapet': 'Salem',
+        'attur': 'Salem',
+        'mettur': 'Salem',
+        'kumbakonam': 'Thanjavur',
+        'pattukkottai': 'Thanjavur',
+        'ambur': 'Tirupathur',
+        'vaniyambadi': 'Tirupathur',
+        'rasipuram': 'Namakkal',
+        'tiruchengode': 'Namakkal',
+        'tindivanam': 'Viluppuram',
+        'sivakasi': 'Virudhunagar',
+        'rajapalayam': 'Virudhunagar',
     }
-    for kw, d_name in hub_keywords.items():
-        if kw in clean_loc.lower() or kw in clean_dist.lower():
-            coords = TN_DISTRICT_COORDINATES[d_name]
-            return coords['lat'], coords['lng'], d_name
 
-    # Default to Madurai (Geographic Center of South TN)
-    default_c = TN_DISTRICT_COORDINATES['Madurai']
-    return default_c['lat'], default_c['lng'], 'Madurai'
+    # Priority 1: Exact district match
+    if dist_l:
+        for dist_key, coords in TN_DISTRICT_COORDINATES.items():
+            if dist_key.lower() == dist_l:
+                return coords['lat'], coords['lng'], dist_key
+        # Priority 2: Alternate spelling / town alias in district field
+        for kw, d_name in hub_keywords.items():
+            if kw == dist_l or kw in dist_l:
+                coords = TN_DISTRICT_COORDINATES[d_name]
+                return coords['lat'], coords['lng'], d_name
+        for dist_key, coords in TN_DISTRICT_COORDINATES.items():
+            if dist_key.lower() in dist_l:
+                return coords['lat'], coords['lng'], dist_key
+
+    # Priority 3: Exact/substring district or town match in location_name
+    if loc_l:
+        for dist_key, coords in TN_DISTRICT_COORDINATES.items():
+            if dist_key.lower() in loc_l:
+                return coords['lat'], coords['lng'], dist_key
+        for kw, d_name in hub_keywords.items():
+            if kw in loc_l:
+                coords = TN_DISTRICT_COORDINATES[d_name]
+                return coords['lat'], coords['lng'], d_name
+
+    # Default fallback: Tiruchirappalli (Geographic Center of Tamil Nadu)
+    default_c = TN_DISTRICT_COORDINATES['Tiruchirappalli']
+    return default_c['lat'], default_c['lng'], 'Tiruchirappalli'
 
 def calculate_haversine_distance(lat1, lon1, lat2, lon2):
     """

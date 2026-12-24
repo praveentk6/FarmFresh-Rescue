@@ -55,12 +55,26 @@
         <!-- Sort By -->
         <div class="filter-group">
           <label class="filter-label">Sort By</label>
-          <select name="sort" class="filter-select">
+          <select name="sort" class="filter-select" onchange="document.getElementById('searchFilterForm').submit()">
             <option value="urgent" {% if sort_by == 'urgent' %}selected{% endif %}>⚡ Urgent Unsold First</option>
+            <option value="nearest" {% if sort_by == 'nearest' %}selected{% endif %}>📍 Nearest Location First</option>
             <option value="newest" {% if sort_by == 'newest' %}selected{% endif %}>Newest Listed</option>
             <option value="price_low" {% if sort_by == 'price_low' %}selected{% endif %}>Price: Low to High</option>
             <option value="price_high" {% if sort_by == 'price_high' %}selected{% endif %}>Price: High to Low</option>
             <option value="harvest_recent" {% if sort_by == 'harvest_recent' %}selected{% endif %}>Recent Harvest Date</option>
+          </select>
+        </div>
+
+        <!-- Nearby Radius Filter -->
+        <div class="filter-group">
+          <label class="filter-label">📍 Nearby Radius</label>
+          <select name="radius_km" class="filter-select" onchange="document.getElementById('searchFilterForm').submit()">
+            <option value="" {% if not radius_km_str %}selected{% endif %}>Exact District / All TN</option>
+            <option value="25" {% if radius_km_str == '25' %}selected{% endif %}>Within 25 km</option>
+            <option value="50" {% if radius_km_str == '50' %}selected{% endif %}>Within 50 km</option>
+            <option value="100" {% if radius_km_str == '100' %}selected{% endif %}>Within 100 km</option>
+            <option value="150" {% if radius_km_str == '150' %}selected{% endif %}>Within 150 km</option>
+            <option value="200" {% if radius_km_str == '200' %}selected{% endif %}>Within 200 km</option>
           </select>
         </div>
 
@@ -181,10 +195,14 @@
               <a href="{{ url_for('listing_detail', listing_id=item['id']) }}">{{ item['crop_name'] }}</a>
             </h3>
 
-            <!-- Location -->
-            <div class="crop-location">
-              <span>📍</span>
-              <span>{{ item['village_town'] }}, {{ item['district'] }}</span>
+            <!-- Location & Live Distance -->
+            <div class="crop-location" style="display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <span>📍 {{ item['village_town'] }}, {{ item['district'] }}</span>
+              {% if item['distance_km'] is defined %}
+                <span style="background: #e0f2fe; color: #0369a1; font-size: 0.72rem; font-weight: 800; padding: 0.15rem 0.5rem; border-radius: 999px;">
+                  {% if item['distance_km'] == 0 %}Same Hub{% else %}{{ item['distance_km'] }} km{% endif %}
+                </span>
+              {% endif %}
             </div>
 
             <!-- Price Box -->
